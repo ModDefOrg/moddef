@@ -64,6 +64,22 @@ ModDef explicitly models Modbus address spaces:
 
 All addresses are stored as 0-based offsets.
 
+### 4.1 Address Normalization (Normative)
+
+Vendor documentation often uses 1-based notation or prefixed forms such as
+`40001`, `30001`, etc. ModDef storage is always canonicalized to **0-based
+address offsets** in the corresponding address space.
+
+Normalization rules:
+
+-   Holding register `40001` → `HOLDING_REGISTER` offset `0`
+-   Input register `30001` → `INPUT_REGISTER` offset `0`
+-   Coil `00001` → `COIL` offset `0`
+-   Discrete input `10001` → `DISCRETE_INPUT` offset `0`
+
+Tooling should provide lint warnings for inconsistent address notation in source
+material and conversion hints during import.
+
 ------------------------------------------------------------------------
 
 ## 5. Data Representation and Typing
@@ -115,6 +131,16 @@ Scaling is defined using rational numbers:
 
 Units are defined as strings, preferably UCUM compliant.
 
+### 7.1 Sign and Direction Conventions
+
+Devices frequently differ in sign conventions (for example import positive vs
+export positive). Definitions may include optional normalization hints:
+
+-   `direction_convention` (`import_positive` | `export_positive`)
+-   `normalize_sign` (boolean)
+
+This enables semantic consistency across heterogeneous vendor maps.
+
 ------------------------------------------------------------------------
 
 ## 8. Access and Semantics
@@ -127,6 +153,22 @@ Access modes:
 -   command
 
 Optional write constraints may be defined.
+
+### 8.1 Command and Write Safety
+
+For write-capable points (especially `command`), definitions should support
+safety metadata to avoid unintended device-side behavior.
+
+Recommended fields:
+
+-   `allowed_values` (range or enum constraints)
+-   `requires_enable_point` (optional guard point)
+-   `write_timeout_ms`
+-   `idempotent` (boolean)
+-   `side_effect_level` (`low` | `medium` | `high`)
+
+Validation should ensure command payload types and allowed values are
+compatible with underlying storage encoding.
 
 ------------------------------------------------------------------------
 
@@ -179,6 +221,14 @@ Status:
 -   device_status
 -   alarm_status
 
+Additional commonly useful measurands for cross-vendor interoperability:
+-   current_total
+-   active_power_phase
+-   energy_session
+-   charge_limit_current
+-   reservation_status
+-   sg_ready_mode
+
 ### 9.2 Measurand Definition Structure
 
 Each measurand definition contains:
@@ -209,7 +259,7 @@ The `moddef:stdlib:contexts:1.0.0` defines the following contexts:
 - L2_L3
 - L3_L1
 
-### 9.3 Measurand Usage
+### 9.4 Measurand Usage
 
 Each Point may optionally reference a measurand with an optional context:
 
@@ -223,6 +273,21 @@ Validation rules:
 -   Unit must match measurand canonical unit.
 -   Value type must be compatible.
 
+### 9.5 Common Multi-Phase Pattern Support
+
+Three-phase and multi-context values are common (for example voltage/current/
+power per L1, L2, L3 plus totals). ModDef should support concise pattern
+definitions that expand into concrete points.
+
+Recommended pattern fields:
+
+-   `repeat_by_context` (for example `[L1, L2, L3]`)
+-   `address_stride`
+-   `context_ref_template`
+
+This keeps definitions compact while preserving explicit, expanded point
+semantics in generated output.
+
 ------------------------------------------------------------------------
 
 ## 10. Device Profiles and Variants
@@ -233,6 +298,39 @@ Each document may define multiple device profiles with:
 -   Model
 -   Register blocks
 -   Optional variants extending base profiles
+
+### 10.1 Register Block Model
+
+Many production maps are read in contiguous blocks for performance and then
+sliced into individual points. ModDef should model this explicitly.
+
+Recommended register block fields:
+
+-   `block_id`
+-   `address_space`
+-   `start_address`
+-   `length`
+-   `poll_interval_ms`
+
+Points may optionally reference:
+
+-   `block_ref`
+-   `offset_in_block`
+
+This allows deterministic polling plans and avoids duplicated transport-level
+metadata per point.
+
+### 10.2 Fragmented Report Support
+
+Some devices publish report data in fragments (sequence number + continuation
+flag). ModDef may model this using optional fields:
+
+-   `fragment_key`
+-   `sequence_number_field`
+-   `more_fragments_field`
+-   `assembly_policy` (for example `replace`, `append`, `windowed`)
+
+This enables robust reconstruction of multi-frame report payloads.
 
 ------------------------------------------------------------------------
 
