@@ -1,0 +1,29 @@
+version: v2
+# Generated stubs are build artifacts (gitignored); CI regenerates and publishes
+# them so all languages derive from this one schema. Uses buf remote plugins
+# (no local protoc plugin installs required; needs network).
+clean: true
+plugins:
+  # Go — into the Go module (go/genpb) so it is importable by the codec/CLI
+  - remote: buf.build/protocolbuffers/go
+    out: go/genpb
+    opt: paths=source_relative
+
+  # Python (+ type stubs)
+  - remote: buf.build/protocolbuffers/python
+    out: gen/python
+  - remote: buf.build/protocolbuffers/pyi
+    out: gen/python
+
+  # TypeScript / JavaScript (protobuf-es)
+  - remote: buf.build/bufbuild/es
+    out: gen/ts
+    opt: target=ts
+
+  # C++
+  - remote: buf.build/protocolbuffers/cpp
+    out: gen/cpp
+
+  # Rust (prost)
+  - remote: buf.build/community/neoeinstein-prost
+    out: gen/rust

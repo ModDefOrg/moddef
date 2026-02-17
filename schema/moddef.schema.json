@@ -1,0 +1,1144 @@
+{
+  "$defs": {
+    "AccessMode": {
+      "enum": [
+        "ACCESS_MODE_UNSPECIFIED",
+        "READ_ONLY",
+        "WRITE_ONLY",
+        "READ_WRITE",
+        "COMMAND"
+      ],
+      "type": "string"
+    },
+    "Accumulation": {
+      "enum": [
+        "ACCUMULATION_UNSPECIFIED",
+        "ACCUMULATION_INSTANTANEOUS",
+        "REGISTER",
+        "INTERVAL",
+        "LIFETIME",
+        "SESSION",
+        "DAILY",
+        "MONTHLY"
+      ],
+      "type": "string"
+    },
+    "AddressSpace": {
+      "enum": [
+        "ADDRESS_SPACE_UNSPECIFIED",
+        "COIL",
+        "DISCRETE_INPUT",
+        "INPUT_REGISTER",
+        "HOLDING_REGISTER"
+      ],
+      "type": "string"
+    },
+    "Aggregation": {
+      "enum": [
+        "AGGREGATION_UNSPECIFIED",
+        "AGGREGATION_NONE",
+        "TOTAL",
+        "AVERAGE",
+        "MINIMUM",
+        "MAXIMUM",
+        "INSTANTANEOUS"
+      ],
+      "type": "string"
+    },
+    "ArrayType": {
+      "additionalProperties": false,
+      "properties": {
+        "count_ref": {
+          "$ref": "#/$defs/PointRef"
+        },
+        "element_type": {
+          "$ref": "#/$defs/ValueType"
+        },
+        "length": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Availability": {
+      "additionalProperties": false,
+      "properties": {
+        "equals": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "point_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BitField": {
+      "additionalProperties": false,
+      "properties": {
+        "bit_length": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit_offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        }
+      },
+      "type": "object"
+    },
+    "ByteOrder": {
+      "enum": [
+        "BYTE_ORDER_UNSPECIFIED",
+        "BIG_ENDIAN",
+        "LITTLE_ENDIAN"
+      ],
+      "type": "string"
+    },
+    "Charset": {
+      "enum": [
+        "CHARSET_UNSPECIFIED",
+        "ASCII",
+        "UTF8"
+      ],
+      "type": "string"
+    },
+    "Clamp": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_value": {
+          "type": "number"
+        },
+        "min_value": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ComposedKind": {
+      "enum": [
+        "COMPOSED_KIND_UNSPECIFIED",
+        "MANTISSA_EXPONENT"
+      ],
+      "type": "string"
+    },
+    "ComposedMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "exponent": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "kind": {
+          "$ref": "#/$defs/ComposedKind"
+        },
+        "mantissa": {
+          "$ref": "#/$defs/Mapping"
+        }
+      },
+      "type": "object"
+    },
+    "DateTimeEncoding": {
+      "enum": [
+        "DATETIME_ENCODING_UNSPECIFIED",
+        "EPOCH_S",
+        "EPOCH_MS",
+        "PACKED_BCD_DATETIME",
+        "SPLIT_FIELDS"
+      ],
+      "type": "string"
+    },
+    "DateTimeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "encoding": {
+          "$ref": "#/$defs/DateTimeEncoding"
+        },
+        "width": {
+          "$ref": "#/$defs/StorageType"
+        }
+      },
+      "type": "object"
+    },
+    "DeviceProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/RegisterBlock"
+          },
+          "type": "array"
+        },
+        "default_unit_id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "family": {
+          "type": "string"
+        },
+        "firmware_versions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "model": {
+          "type": "string"
+        },
+        "supported_transports": {
+          "items": {
+            "$ref": "#/$defs/Transport"
+          },
+          "type": "array"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/DeviceVariant"
+          },
+          "type": "array"
+        },
+        "vendor": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DeviceVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "additions": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "type": "array"
+        },
+        "base_device_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "overrides": {
+          "items": {
+            "$ref": "#/$defs/PointOverride"
+          },
+          "type": "array"
+        },
+        "removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "variant_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Direction": {
+      "enum": [
+        "DIRECTION_UNSPECIFIED",
+        "DIRECTION_NONE",
+        "IMPORT",
+        "EXPORT",
+        "NET",
+        "CHARGE",
+        "DISCHARGE",
+        "FORWARD",
+        "REVERSE"
+      ],
+      "type": "string"
+    },
+    "Discovery": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_candidates": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/DiscoveryKind"
+        },
+        "model_id": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "DiscoveryKind": {
+      "enum": [
+        "DISCOVERY_KIND_UNSPECIFIED",
+        "SUNSPEC"
+      ],
+      "type": "string"
+    },
+    "EnumRef": {
+      "additionalProperties": false,
+      "properties": {
+        "type_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "EnumType": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type_id": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/EnumValue"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "EnumValue": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FlagSet": {
+      "additionalProperties": false,
+      "properties": {
+        "bits": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Import": {
+      "additionalProperties": false,
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "checksum_sha256": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_function_codes": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "bit_index": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "byte_order": {
+          "$ref": "#/$defs/ByteOrder"
+        },
+        "composed": {
+          "$ref": "#/$defs/ComposedMapping"
+        },
+        "length_words": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_relative_offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sign_magnitude": {
+          "type": "boolean"
+        },
+        "space": {
+          "$ref": "#/$defs/AddressSpace"
+        },
+        "stride_words": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "string_encoding": {
+          "$ref": "#/$defs/StringEncoding"
+        },
+        "word_order": {
+          "$ref": "#/$defs/WordOrder"
+        }
+      },
+      "type": "object"
+    },
+    "MeasurandAlias": {
+      "additionalProperties": false,
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "maps_to": {
+          "$ref": "#/$defs/MeasurandRef"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "MeasurandDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "accumulation": {
+          "$ref": "#/$defs/Accumulation"
+        },
+        "aggregation": {
+          "$ref": "#/$defs/Aggregation"
+        },
+        "base_quantity": {
+          "type": "string"
+        },
+        "canonical_unit": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "expected_value_type": {
+          "$ref": "#/$defs/ValueType"
+        },
+        "location": {
+          "$ref": "#/$defs/MeasurementLocation"
+        },
+        "measurand_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phase_ref": {
+          "$ref": "#/$defs/PhaseRef"
+        }
+      },
+      "type": "object"
+    },
+    "MeasurandRef": {
+      "additionalProperties": false,
+      "properties": {
+        "accumulation": {
+          "$ref": "#/$defs/Accumulation"
+        },
+        "aggregation": {
+          "$ref": "#/$defs/Aggregation"
+        },
+        "base_quantity": {
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "location": {
+          "$ref": "#/$defs/MeasurementLocation"
+        },
+        "measurand_id": {
+          "type": "string"
+        },
+        "phase_ref": {
+          "$ref": "#/$defs/PhaseRef"
+        }
+      },
+      "type": "object"
+    },
+    "MeasurementLocation": {
+      "enum": [
+        "LOCATION_UNSPECIFIED",
+        "GRID",
+        "LOAD",
+        "INLET",
+        "OUTLET",
+        "BATTERY",
+        "PV",
+        "INVERTER",
+        "EV",
+        "CABLE",
+        "BODY",
+        "INTERNAL",
+        "EXTERNAL"
+      ],
+      "type": "string"
+    },
+    "ModDefDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/DeviceProfile"
+          },
+          "type": "array"
+        },
+        "doc_id": {
+          "type": "string"
+        },
+        "enums": {
+          "items": {
+            "$ref": "#/$defs/EnumType"
+          },
+          "type": "array"
+        },
+        "imports": {
+          "items": {
+            "$ref": "#/$defs/Import"
+          },
+          "type": "array"
+        },
+        "measurand_aliases": {
+          "items": {
+            "$ref": "#/$defs/MeasurandAlias"
+          },
+          "type": "array"
+        },
+        "measurands": {
+          "items": {
+            "$ref": "#/$defs/MeasurandDefinition"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "structs": {
+          "items": {
+            "$ref": "#/$defs/StructType"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "NaValue": {
+      "additionalProperties": false,
+      "properties": {
+        "meaning": {
+          "type": "string"
+        },
+        "raw": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Padding": {
+      "enum": [
+        "PADDING_UNSPECIFIED",
+        "PADDING_NULL",
+        "PADDING_SPACE",
+        "PADDING_NONE"
+      ],
+      "type": "string"
+    },
+    "PhaseRef": {
+      "enum": [
+        "PHASE_REF_UNSPECIFIED",
+        "PHASE_NONE",
+        "L1",
+        "L2",
+        "L3",
+        "N",
+        "L1_N",
+        "L2_N",
+        "L3_N",
+        "L1_L2",
+        "L2_L3",
+        "L3_L1"
+      ],
+      "type": "string"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/AccessMode"
+        },
+        "available_if": {
+          "$ref": "#/$defs/Availability"
+        },
+        "bit_fields": {
+          "items": {
+            "$ref": "#/$defs/BitField"
+          },
+          "type": "array"
+        },
+        "datetime": {
+          "$ref": "#/$defs/DateTimeSpec"
+        },
+        "description": {
+          "type": "string"
+        },
+        "display_precision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/RegisterField"
+          },
+          "type": "array"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "measurand": {
+          "$ref": "#/$defs/MeasurandRef"
+        },
+        "na_values": {
+          "items": {
+            "$ref": "#/$defs/NaValue"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "point_id": {
+          "type": "string"
+        },
+        "recommended_poll_period_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "selector_ref": {
+          "$ref": "#/$defs/SelectorRef"
+        },
+        "storage_type": {
+          "$ref": "#/$defs/StorageType"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        },
+        "write": {
+          "$ref": "#/$defs/WriteSemantics"
+        },
+        "write_encoding": {
+          "$ref": "#/$defs/WriteEncoding"
+        }
+      },
+      "type": "object"
+    },
+    "PointOverride": {
+      "additionalProperties": false,
+      "properties": {
+        "point_id": {
+          "type": "string"
+        },
+        "replacement": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "type": "object"
+    },
+    "PointRef": {
+      "additionalProperties": false,
+      "properties": {
+        "point_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "PrimitiveType": {
+      "enum": [
+        "PRIMITIVE_TYPE_UNSPECIFIED",
+        "BOOL",
+        "INT32",
+        "UINT32",
+        "INT64",
+        "UINT64",
+        "FLOAT32",
+        "FLOAT64",
+        "DECIMAL",
+        "STRING",
+        "BYTES",
+        "DATETIME",
+        "FLAGS"
+      ],
+      "type": "string"
+    },
+    "Rational": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "numerator": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RegisterBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "block_id": {
+          "type": "string"
+        },
+        "discovery": {
+          "$ref": "#/$defs/Discovery"
+        },
+        "length_words": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "overlay": {
+          "type": "boolean"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "type": "array"
+        },
+        "space": {
+          "$ref": "#/$defs/AddressSpace"
+        },
+        "start_offset": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "RegisterField": {
+      "additionalProperties": false,
+      "properties": {
+        "bit_length": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit_offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enum_ref": {
+          "$ref": "#/$defs/EnumRef"
+        },
+        "field_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "storage_type": {
+          "$ref": "#/$defs/StorageType"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        }
+      },
+      "type": "object"
+    },
+    "ScaleMode": {
+      "enum": [
+        "SCALE_MODE_UNSPECIFIED",
+        "POW10",
+        "MULTIPLY"
+      ],
+      "type": "string"
+    },
+    "ScaleRef": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/ScaleMode"
+        },
+        "point_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SelectorCase": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "$ref": "#/$defs/Rational"
+        },
+        "scale": {
+          "$ref": "#/$defs/Rational"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SelectorRef": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SelectorCase"
+          },
+          "type": "object"
+        },
+        "point_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "StorageType": {
+      "enum": [
+        "STORAGE_TYPE_UNSPECIFIED",
+        "BIT",
+        "U16",
+        "S16",
+        "U32",
+        "S32",
+        "U64",
+        "S64",
+        "IEEE754_F32",
+        "IEEE754_F64",
+        "STRING_ASCII",
+        "STRING_UTF8",
+        "BYTES_RAW",
+        "BCD",
+        "FIXED_POINT",
+        "COMPOSED",
+        "U24",
+        "U48",
+        "S48"
+      ],
+      "type": "string"
+    },
+    "StringEncoding": {
+      "additionalProperties": false,
+      "properties": {
+        "charset": {
+          "$ref": "#/$defs/Charset"
+        },
+        "padding": {
+          "$ref": "#/$defs/Padding"
+        },
+        "termination": {
+          "$ref": "#/$defs/Termination"
+        }
+      },
+      "type": "object"
+    },
+    "StructField": {
+      "additionalProperties": false,
+      "properties": {
+        "field_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        }
+      },
+      "type": "object"
+    },
+    "StructRef": {
+      "additionalProperties": false,
+      "properties": {
+        "type_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "StructType": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/StructField"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Termination": {
+      "enum": [
+        "TERMINATION_UNSPECIFIED",
+        "FIXED_LENGTH",
+        "NULL_TERMINATED"
+      ],
+      "type": "string"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "clamp": {
+          "$ref": "#/$defs/Clamp"
+        },
+        "offset": {
+          "$ref": "#/$defs/Rational"
+        },
+        "scale": {
+          "$ref": "#/$defs/Rational"
+        },
+        "scale_ref": {
+          "$ref": "#/$defs/ScaleRef"
+        }
+      },
+      "type": "object"
+    },
+    "Transport": {
+      "enum": [
+        "TRANSPORT_UNSPECIFIED",
+        "MODBUS_RTU",
+        "MODBUS_TCP",
+        "MODBUS_ASCII"
+      ],
+      "type": "string"
+    },
+    "ValueType": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "primitive"
+              ]
+            },
+            {
+              "required": [
+                "enum_ref"
+              ]
+            },
+            {
+              "required": [
+                "struct_ref"
+              ]
+            },
+            {
+              "required": [
+                "array"
+              ]
+            },
+            {
+              "required": [
+                "flags"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "array": {
+          "$ref": "#/$defs/ArrayType"
+        },
+        "enum_ref": {
+          "$ref": "#/$defs/EnumRef"
+        },
+        "flags": {
+          "$ref": "#/$defs/FlagSet"
+        },
+        "primitive": {
+          "$ref": "#/$defs/PrimitiveType"
+        },
+        "struct_ref": {
+          "$ref": "#/$defs/StructRef"
+        }
+      },
+      "type": "object"
+    },
+    "WordOrder": {
+      "enum": [
+        "WORD_ORDER_UNSPECIFIED",
+        "WORD_BIG_ENDIAN",
+        "WORD_LITTLE_ENDIAN"
+      ],
+      "type": "string"
+    },
+    "WriteBehavior": {
+      "enum": [
+        "WRITE_BEHAVIOR_UNSPECIFIED",
+        "DIRECT",
+        "MOMENTARY",
+        "LATCH",
+        "MASKED",
+        "COMMAND_TRIGGER"
+      ],
+      "type": "string"
+    },
+    "WriteConstraints": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_values": {
+          "items": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "type": "array"
+        },
+        "cooldown_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_value": {
+          "$ref": "#/$defs/Rational"
+        },
+        "min_value": {
+          "$ref": "#/$defs/Rational"
+        },
+        "safety_note": {
+          "type": "string"
+        },
+        "step": {
+          "$ref": "#/$defs/Rational"
+        }
+      },
+      "type": "object"
+    },
+    "WriteEncoding": {
+      "additionalProperties": false,
+      "properties": {
+        "prefix_high_byte": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "storage_type": {
+          "$ref": "#/$defs/StorageType"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        }
+      },
+      "type": "object"
+    },
+    "WriteSemantics": {
+      "additionalProperties": false,
+      "properties": {
+        "behavior": {
+          "$ref": "#/$defs/WriteBehavior"
+        },
+        "confirmation_point": {
+          "type": "string"
+        },
+        "constraints": {
+          "$ref": "#/$defs/WriteConstraints"
+        },
+        "requires_enable_point": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://schema.moddef.org/v1/moddef.schema.json",
+  "$ref": "#/$defs/ModDefDocument",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated from the ModDef Protobuf schema (moddef.v1). Do not edit by hand.",
+  "title": "ModDef Document"
+}

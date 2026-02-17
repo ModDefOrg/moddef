@@ -1,0 +1,15 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # ADR-0002: keep the spec's bare enum value names (READ_ONLY, BIG_ENDIAN,
+    # L1_N, DECIMAL, ...) so wire strings match the spec examples and stay
+    # human-readable in YAML. Zero-value suffix + UPPER_SNAKE_CASE stay enforced.
+    - ENUM_VALUE_PREFIX
+  disallow_comment_ignores: false
+breaking:
+  use:
+    - FILE
