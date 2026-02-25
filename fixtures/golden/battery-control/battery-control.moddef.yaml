@@ -1,0 +1,143 @@
+devices:
+- blocks:
+  - block_id: bms
+    length_words: 60
+    name: BMS
+    points:
+    - access: READ_ONLY
+      description: Battery SoC
+      mapping:
+        length_words: 1
+        offset: 0
+        space: HOLDING_REGISTER
+      measurand:
+        base_quantity: state_of_charge
+      name: State of Charge
+      point_id: soc
+      storage_type: U16
+      transform:
+        scale:
+          denominator: 10
+          numerator: 1
+      unit: '%'
+      value_type:
+        primitive: DECIMAL
+    - access: READ_ONLY
+      description: Active alarms
+      mapping:
+        byte_order: BIG_ENDIAN
+        length_words: 2
+        offset: 1
+        space: HOLDING_REGISTER
+        word_order: WORD_BIG_ENDIAN
+      name: Alarm Flags
+      point_id: alarms
+      storage_type: U32
+      value_type:
+        flags:
+          bits:
+            '0': over_voltage
+            '1': under_voltage
+            '2': over_temperature
+    - access: READ_ONLY
+      datetime:
+        encoding: EPOCH_S
+        width: U32
+      description: Device RTC
+      mapping:
+        byte_order: BIG_ENDIAN
+        length_words: 2
+        offset: 3
+        space: HOLDING_REGISTER
+        word_order: WORD_BIG_ENDIAN
+      name: Real-Time Clock
+      point_id: rtc
+      storage_type: U32
+      value_type:
+        primitive: DATETIME
+    - access: READ_ONLY
+      description: Packed major.minor.patch
+      fields:
+      - bit_length: 8
+        bit_offset: 24
+        field_id: major
+        name: Major
+        value_type:
+          primitive: UINT32
+      - bit_length: 8
+        bit_offset: 16
+        field_id: minor
+        name: Minor
+        value_type:
+          primitive: UINT32
+      - bit_length: 16
+        bit_offset: 0
+        field_id: patch
+        name: Patch
+        value_type:
+          primitive: UINT32
+      mapping:
+        byte_order: BIG_ENDIAN
+        length_words: 2
+        offset: 5
+        space: HOLDING_REGISTER
+        word_order: WORD_BIG_ENDIAN
+      name: Firmware Version
+      point_id: firmware_version
+      storage_type: U32
+      value_type:
+        primitive: UINT32
+    - access: READ_WRITE
+      description: Max charge power setpoint
+      mapping:
+        length_words: 1
+        offset: 10
+        space: HOLDING_REGISTER
+      name: Charge Power Limit
+      point_id: charge_power_limit
+      storage_type: U16
+      transform:
+        scale:
+          denominator: 1
+          numerator: 10
+      unit: W
+      value_type:
+        primitive: DECIMAL
+      write:
+        behavior: DIRECT
+        constraints:
+          max_value:
+            denominator: 1
+            numerator: 10000
+          min_value:
+            denominator: 1
+            numerator: 0
+          step:
+            denominator: 1
+            numerator: 10
+    - access: COMMAND
+      description: Write 1 to clear latched alarms
+      mapping:
+        length_words: 1
+        offset: 11
+        space: HOLDING_REGISTER
+      name: Reset Alarms
+      point_id: reset_alarms
+      storage_type: U16
+      value_type:
+        primitive: UINT32
+      write:
+        behavior: COMMAND_TRIGGER
+        constraints:
+          allowed_values:
+          - 1
+    space: HOLDING_REGISTER
+    start_offset: 0
+  device_id: batt
+  model: BAT-10
+  supported_transports:
+  - MODBUS_RTU
+  vendor: Example
+doc_id: example.battery
+name: Example Battery
+version: 1.0.0

@@ -37,7 +37,8 @@ jobs:
           make schema
           git diff --exit-code -- schema/moddef.schema.json \
             || (echo "::error::schema/moddef.schema.json is stale — run 'make schema' and commit"; exit 1)
-      - name: Validate fixtures against the schema
+      - name: Rebuild fixtures + validate against the schema (fail on drift)
         run: |
           python -m pip install --quiet jsonschema pyyaml
+          python tools/build_fixtures.py --check
           python tools/validate_schema.py

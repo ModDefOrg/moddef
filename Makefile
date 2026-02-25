@@ -1,4 +1,4 @@
-.PHONY: lint build generate schema check
+.PHONY: lint build generate schema fixtures check
 
 # Lint + compile the proto schema.
 lint:
@@ -15,7 +15,13 @@ schema:
 	buf build -o build/descriptor.binpb
 	cd go && go run ./cmd/moddef-jsonschema -in ../build/descriptor.binpb -out ../schema/moddef.schema.json
 
-# CI gate: regenerate the schema and fail if it drifts from the committed copy.
+# Rebuild compliance fixtures (golden triples + invalid corpus + manifest).
+fixtures:
+	python3 tools/build_fixtures.py
+
+# CI gate: regenerate schema + fixtures and fail if anything drifts.
 check: lint
 	$(MAKE) schema
-	git diff --exit-code -- schema/moddef.schema.json
+	python3 tools/build_fixtures.py --check
+	python3 tools/validate_schema.py
+	git diff --exit-code -- schema/moddef.schema.json fixtures/

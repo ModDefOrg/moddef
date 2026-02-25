@@ -1,0 +1,149 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "electrical",
+          "length_words": 100,
+          "name": "Electrical Measurements",
+          "points": [
+            {
+              "access": "READ_ONLY",
+              "description": "Phase L1 to neutral voltage",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_words": 2,
+                "offset": 0,
+                "space": "INPUT_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "measurand": {
+                "base_quantity": "voltage",
+                "phase_ref": "L1_N"
+              },
+              "name": "Voltage L1-N",
+              "point_id": "voltage_l1_n",
+              "storage_type": "IEEE754_F32",
+              "unit": "V",
+              "value_type": {
+                "primitive": "FLOAT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Grid frequency",
+              "mapping": {
+                "length_words": 1,
+                "offset": 70,
+                "space": "INPUT_REGISTER"
+              },
+              "measurand": {
+                "base_quantity": "frequency"
+              },
+              "name": "Frequency",
+              "point_id": "frequency",
+              "storage_type": "U16",
+              "transform": {
+                "scale": {
+                  "denominator": 100,
+                  "numerator": 1
+                }
+              },
+              "unit": "Hz",
+              "value_type": {
+                "primitive": "DECIMAL"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Imported active energy register",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_words": 2,
+                "offset": 72,
+                "space": "INPUT_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "measurand": {
+                "accumulation": "REGISTER",
+                "base_quantity": "energy_active",
+                "direction": "IMPORT"
+              },
+              "name": "Active Energy Import",
+              "point_id": "energy_import",
+              "storage_type": "U32",
+              "transform": {
+                "scale": {
+                  "denominator": 1000,
+                  "numerator": 1
+                }
+              },
+              "unit": "kWh",
+              "value_type": {
+                "primitive": "DECIMAL"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Operating status",
+              "mapping": {
+                "length_words": 1,
+                "offset": 80,
+                "space": "INPUT_REGISTER"
+              },
+              "measurand": {
+                "base_quantity": "device_status"
+              },
+              "name": "Device Status",
+              "point_id": "status",
+              "storage_type": "U16",
+              "value_type": {
+                "enum_ref": {
+                  "type_id": "device_status"
+                }
+              }
+            }
+          ],
+          "space": "INPUT_REGISTER",
+          "start_offset": 0
+        }
+      ],
+      "device_id": "example-meter",
+      "model": "EM-1000",
+      "supported_transports": [
+        "MODBUS_RTU",
+        "MODBUS_TCP"
+      ],
+      "vendor": "Example Corp"
+    }
+  ],
+  "doc_id": "example.energy-meter",
+  "enums": [
+    {
+      "name": "Device Status",
+      "type_id": "device_status",
+      "values": [
+        {
+          "name": "OK",
+          "value": 0
+        },
+        {
+          "name": "WARNING",
+          "value": 1
+        },
+        {
+          "name": "FAULT",
+          "value": 2
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "alias": "meas",
+      "uri": "moddef:stdlib:measurands:1.0.0"
+    }
+  ],
+  "name": "Example Energy Meter",
+  "version": "1.0.0"
+}

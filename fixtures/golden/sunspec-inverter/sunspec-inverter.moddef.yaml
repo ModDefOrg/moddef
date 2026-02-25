@@ -1,0 +1,54 @@
+devices:
+- blocks:
+  - block_id: sunspec-inverter
+    discovery:
+      anchor_candidates:
+      - 0
+      - 40000
+      - 50000
+      kind: SUNSPEC
+      model_id: 103
+    length_words: 52
+    name: SunSpec Model 103
+    points:
+    - access: READ_ONLY
+      description: Scale factor for ac_power (value = raw * 10^sf)
+      mapping:
+        model_relative_offset: 15
+        space: HOLDING_REGISTER
+      name: AC Power Scale Factor
+      point_id: ac_power_sf
+      storage_type: S16
+      value_type:
+        primitive: INT32
+    - access: READ_ONLY
+      description: Total AC real power
+      mapping:
+        model_relative_offset: 14
+        space: HOLDING_REGISTER
+      measurand:
+        aggregation: TOTAL
+        base_quantity: active_power
+      na_values:
+      - meaning: not_implemented
+        raw: -32768
+      name: AC Power
+      point_id: ac_power
+      storage_type: S16
+      transform:
+        scale_ref:
+          mode: POW10
+          point_id: ac_power_sf
+      unit: W
+      value_type:
+        primitive: DECIMAL
+    space: HOLDING_REGISTER
+    start_offset: 40000
+  device_id: inv
+  model: INV-5000
+  supported_transports:
+  - MODBUS_TCP
+  vendor: Example
+doc_id: example.sunspec-inverter
+name: Example SunSpec Inverter
+version: 1.0.0

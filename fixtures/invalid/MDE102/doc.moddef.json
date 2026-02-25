@@ -1,0 +1,42 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "b",
+          "length_words": 10,
+          "points": [
+            {
+              "access": "READ_ONLY",
+              "description": "d",
+              "mapping": {
+                "length_words": 1,
+                "offset": 0,
+                "space": "HOLDING_REGISTER"
+              },
+              "measurand": {
+                "base_quantity": "voltage",
+                "phase_ref": "L1_N"
+              },
+              "name": "P",
+              "point_id": "p",
+              "storage_type": "U16",
+              "unit": "A",
+              "value_type": {
+                "primitive": "DECIMAL"
+              }
+            }
+          ],
+          "space": "HOLDING_REGISTER",
+          "start_offset": 0
+        }
+      ],
+      "device_id": "d",
+      "model": "M",
+      "vendor": "V"
+    }
+  ],
+  "doc_id": "x",
+  "name": "X",
+  "version": "1.0.0"
+}

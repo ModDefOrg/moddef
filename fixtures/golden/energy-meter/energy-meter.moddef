@@ -1,0 +1,15 @@
+
+example.energy-meterExample Energy Meter1.0.0"&
+moddef:stdlib:measurands:1.0.0measR<
+device_statusDevice Status"OK"WARNING"	FAULT¢ì
+example-meterExample CorpEM-10002R¿
+
+electricalElectrical Measurements(dR^
+voltage_l1_nVoltage L1-NPhase L1 to neutral voltagePXb¢(0ÂV’Rvoltage`RS
+	frequency	FrequencyGrid frequencyPXb¢Fò
+dÂHz’R	frequencyR
+energy_importActive Energy ImportImported active energy registerPXb¢
+H(0ò
+èÂkWh’Renergy_activeXxR[
+statusDevice StatusOperating statusPXb
+device_status¢P’Rdevice_status

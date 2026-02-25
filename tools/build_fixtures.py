@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Build the ModDef compliance fixtures (P0.3) and the manifest.
+
+This script is the source of record for the fixture corpus. Running it
+(re)generates, under fixtures/:
+
+  golden/<name>/<name>.moddef.{json,yaml,moddef}  - lossless round-trip triples
+  invalid/<id>/doc.moddef.json                    - one document per failure case
+  manifest.yaml                                   - the language-agnostic contract
+
+Each golden document is validated against schema/moddef.schema.json and its
+binary leg is produced (and round-trip-verified) by go/cmd/moddef-fixturegen.
+Each invalid document asserts its expected schema outcome now; its linter
+rule id is recorded in the manifest for the (future) linter to honor.
+
+Usage:
+  python tools/build_fixtures.py            # generate
+  python tools/build_fixtures.py --check    # generate to a temp tree and diff
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = json.loads((ROOT / "schema" / "moddef.schema.json").read_text())
+VALIDATOR = Draft202012Validator(SCHEMA)
+FIX = ROOT / "fixtures"
+
+# --------------------------------------------------------------------------- #
+# Golden documents — exercise the full v0.4 surface. Authored here; emitted as
+# json + yaml + binary and asserted information-equivalent (§4.4).
+# --------------------------------------------------------------------------- #
+
+GOLDEN = {}
+
+GOLDEN["energy-meter"] = {
+    "doc_id": "example.energy-meter",
+    "name": "Example Energy Meter",
+    "version": "1.0.0",
+    "imports": [{"uri": "moddef:stdlib:measurands:1.0.0", "alias": "meas"}],
+    "enums": [{
+        "type_id": "device_status",
+        "name": "Device Status",
+        "values": [
+            {"value": 0, "name": "OK"},
+            {"value": 1, "name": "WARNING"},
+            {"value": 2, "name": "FAULT"},
+        ],
+    }],
+    "devices": [{
+        "device_id": "example-meter",
+        "vendor": "Example Corp",
+        "model": "EM-1000",
+        "supported_transports": ["MODBUS_RTU", "MODBUS_TCP"],
+        "blocks": [{
+            "block_id": "electrical",
+            "name": "Electrical Measurements",
+            "space": "INPUT_REGISTER",
+            "start_offset": 0,
+            "length_words": 100,
+            "points": [
+                {
+                    "point_id": "voltage_l1_n", "name": "Voltage L1-N",
+                    "description": "Phase L1 to neutral voltage",
+                    "access": "READ_ONLY", "storage_type": "IEEE754_F32",
+                    "value_type": {"primitive": "FLOAT32"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 0, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"},
+                    "unit": "V",
+                    "measurand": {"base_quantity": "voltage", "phase_ref": "L1_N"},
+                },
+                {
+                    "point_id": "frequency", "name": "Frequency",
+                    "description": "Grid frequency",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 70, "length_words": 1},
+                    "transform": {"scale": {"numerator": 1, "denominator": 100}},
+                    "unit": "Hz",
+                    "measurand": {"base_quantity": "frequency"},
+                },
+                {
+                    "point_id": "energy_import", "name": "Active Energy Import",
+                    "description": "Imported active energy register",
+                    "access": "READ_ONLY", "storage_type": "U32",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 72, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"},
+                    "transform": {"scale": {"numerator": 1, "denominator": 1000}},
+                    "unit": "kWh",
+                    "measurand": {"base_quantity": "energy_active", "direction": "IMPORT",
+                                  "accumulation": "REGISTER"},
+                },
+                {
+                    "point_id": "status", "name": "Device Status",
+                    "description": "Operating status",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"enum_ref": {"type_id": "device_status"}},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 80, "length_words": 1},
+                    "measurand": {"base_quantity": "device_status"},
+                },
+            ],
+        }],
+    }],
+}
+
+GOLDEN["sunspec-inverter"] = {
+    "doc_id": "example.sunspec-inverter",
+    "name": "Example SunSpec Inverter",
+    "version": "1.0.0",
+    "devices": [{
+        "device_id": "inv", "vendor": "Example", "model": "INV-5000",
+        "supported_transports": ["MODBUS_TCP"],
+        "blocks": [{
+            "block_id": "sunspec-inverter", "name": "SunSpec Model 103",
+            "space": "HOLDING_REGISTER", "start_offset": 40000, "length_words": 52,
+            "discovery": {"kind": "SUNSPEC", "anchor_candidates": [0, 40000, 50000], "model_id": 103},
+            "points": [
+                {
+                    "point_id": "ac_power_sf", "name": "AC Power Scale Factor",
+                    "description": "Scale factor for ac_power (value = raw * 10^sf)",
+                    "access": "READ_ONLY", "storage_type": "S16",
+                    "value_type": {"primitive": "INT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "model_relative_offset": 15},
+                },
+                {
+                    "point_id": "ac_power", "name": "AC Power",
+                    "description": "Total AC real power",
+                    "access": "READ_ONLY", "storage_type": "S16",
+                    "value_type": {"primitive": "DECIMAL"}, "unit": "W",
+                    "mapping": {"space": "HOLDING_REGISTER", "model_relative_offset": 14},
+                    "transform": {"scale_ref": {"point_id": "ac_power_sf", "mode": "POW10"}},
+                    "measurand": {"base_quantity": "active_power", "aggregation": "TOTAL"},
+                    "na_values": [{"raw": -32768, "meaning": "not_implemented"}],
+                },
+            ],
+        }],
+    }],
+}
+
+GOLDEN["battery-control"] = {
+    "doc_id": "example.battery",
+    "name": "Example Battery",
+    "version": "1.0.0",
+    "devices": [{
+        "device_id": "batt", "vendor": "Example", "model": "BAT-10",
+        "supported_transports": ["MODBUS_RTU"],
+        "blocks": [{
+            "block_id": "bms", "name": "BMS", "space": "HOLDING_REGISTER",
+            "start_offset": 0, "length_words": 60,
+            "points": [
+                {
+                    "point_id": "soc", "name": "State of Charge", "description": "Battery SoC",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 0, "length_words": 1},
+                    "transform": {"scale": {"numerator": 1, "denominator": 10}}, "unit": "%",
+                    "measurand": {"base_quantity": "state_of_charge"},
+                },
+                {
+                    "point_id": "alarms", "name": "Alarm Flags", "description": "Active alarms",
+                    "access": "READ_ONLY", "storage_type": "U32",
+                    "value_type": {"flags": {"bits": {"0": "over_voltage", "1": "under_voltage",
+                                                      "2": "over_temperature"}}},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 1, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"},
+                },
+                {
+                    "point_id": "rtc", "name": "Real-Time Clock", "description": "Device RTC",
+                    "access": "READ_ONLY", "storage_type": "U32",
+                    "value_type": {"primitive": "DATETIME"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 3, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"},
+                    "datetime": {"encoding": "EPOCH_S", "width": "U32"},
+                },
+                {
+                    "point_id": "firmware_version", "name": "Firmware Version",
+                    "description": "Packed major.minor.patch",
+                    "access": "READ_ONLY", "storage_type": "U32",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 5, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"},
+                    "fields": [
+                        {"field_id": "major", "name": "Major", "bit_offset": 24, "bit_length": 8,
+                         "value_type": {"primitive": "UINT32"}},
+                        {"field_id": "minor", "name": "Minor", "bit_offset": 16, "bit_length": 8,
+                         "value_type": {"primitive": "UINT32"}},
+                        {"field_id": "patch", "name": "Patch", "bit_offset": 0, "bit_length": 16,
+                         "value_type": {"primitive": "UINT32"}},
+                    ],
+                },
+                {
+                    "point_id": "charge_power_limit", "name": "Charge Power Limit",
+                    "description": "Max charge power setpoint",
+                    "access": "READ_WRITE", "storage_type": "U16",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 10, "length_words": 1},
+                    "transform": {"scale": {"numerator": 10, "denominator": 1}}, "unit": "W",
+                    "write": {"behavior": "DIRECT", "constraints": {
+                        "min_value": {"numerator": 0, "denominator": 1},
+                        "max_value": {"numerator": 10000, "denominator": 1},
+                        "step": {"numerator": 10, "denominator": 1}}},
+                },
+                {
+                    "point_id": "reset_alarms", "name": "Reset Alarms",
+                    "description": "Write 1 to clear latched alarms",
+                    "access": "COMMAND", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 11, "length_words": 1},
+                    "write": {"behavior": "COMMAND_TRIGGER", "constraints": {"allowed_values": [1]}},
+                },
+            ],
+        }],
+    }],
+}
+
+
+# --------------------------------------------------------------------------- #
+# Invalid corpus — one document per failure case.
+#   schema_valid=False  -> rejected by the JSON Schema now (parse error, exit 2)
+#   schema_valid=True   -> schema-valid but must fail the linter rule (exit 1/0)
+# --------------------------------------------------------------------------- #
+
+def _ok_point(**over):
+    p = {"point_id": "p", "name": "P", "description": "d", "access": "READ_ONLY",
+         "storage_type": "U16", "value_type": {"primitive": "DECIMAL"},
+         "mapping": {"space": "HOLDING_REGISTER", "offset": 0, "length_words": 1},
+         "unit": "V"}
+    p.update(over)
+    return {k: v for k, v in p.items() if v is not None}  # None => omit the key
+
+
+def _base(points=None, **over):
+    doc = {"doc_id": "x", "name": "X", "version": "1.0.0",
+           "devices": [{"device_id": "d", "vendor": "V", "model": "M",
+                        "blocks": [{"block_id": "b", "space": "HOLDING_REGISTER",
+                                    "start_offset": 0, "length_words": 10,
+                                    "points": points or [_ok_point()]}]}]}
+    doc.update(over)
+    return doc
+
+
+INVALID = []
+
+
+def inv(rule, severity, exit_code, schema_valid, description, doc):
+    INVALID.append({"rule": rule, "severity": severity, "exit_code": exit_code,
+                    "schema_valid": schema_valid, "description": description, "doc": doc})
+
+
+# Parse / schema layer (runnable today).
+inv("PARSE_ENUM", "error", 2, False, "Invalid enum value (access=READ)",
+    _base([_ok_point(access="READ")]))
+inv("PARSE_UNKNOWN_FIELD", "error", 2, False, "Unknown property (additionalProperties)",
+    _base([_ok_point(bogus=1)]))
+inv("PARSE_ONEOF", "error", 2, False, "ValueType with two oneof arms",
+    _base([_ok_point(value_type={"primitive": "DECIMAL", "enum_ref": {"type_id": "x"}})]))
+
+# Structural (§28.1).
+d = _base(); del d["doc_id"]
+inv("MDE001", "error", 1, True, "Document doc_id missing", d)
+d = _base(); del d["version"]
+inv("MDE002", "error", 1, True, "Document version missing", d)
+d = _base()
+d["devices"].append(dict(d["devices"][0]))
+inv("MDE003", "error", 1, True, "Duplicate device profile id", d)
+inv("MDE004", "error", 1, True, "Duplicate point id within a device profile",
+    _base([_ok_point(), _ok_point(mapping={"space": "HOLDING_REGISTER", "offset": 1, "length_words": 1})]))
+
+# Mapping (§28.3).
+inv("MDE301", "error", 1, True, "Overlapping register mappings (not overlay)",
+    _base([_ok_point(point_id="a"),
+           _ok_point(point_id="b", mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 1})]))
+inv("MDE302", "error", 1, True, "Point falls outside its register block range",
+    _base([_ok_point(mapping={"space": "HOLDING_REGISTER", "offset": 50, "length_words": 1})]))
+inv("MDE304", "error", 1, True, "length_words set on COIL mapping",
+    {"doc_id": "x", "name": "X", "version": "1.0.0",
+     "devices": [{"device_id": "d", "vendor": "V", "model": "M",
+        "blocks": [{"block_id": "b", "space": "COIL", "start_offset": 0, "length_words": 10,
+            "points": [_ok_point(storage_type="BIT", value_type={"primitive": "BOOL"},
+                                 mapping={"space": "COIL", "offset": 0, "length_words": 1})]}]}]})
+
+# Type (§28.4).
+inv("MDE402", "error", 1, True, "Enum reference does not resolve",
+    _base([_ok_point(value_type={"enum_ref": {"type_id": "missing"}})]))
+inv("MDE405", "error", 1, True, "Scale denominator is zero",
+    _base([_ok_point(transform={"scale": {"numerator": 1, "denominator": 0}})]))
+inv("MDE406", "error", 1, True, "Composed mapping base is zero",
+    _base([_ok_point(storage_type="COMPOSED",
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 2,
+                              "composed": {"base": 0,
+                                           "mantissa": {"space": "HOLDING_REGISTER", "offset": 0},
+                                           "exponent": {"space": "HOLDING_REGISTER", "offset": 1}}})]))
+
+# Measurand (§25 / §28.6).
+inv("MDE101", "error", 1, True, "Unknown measurand base_quantity",
+    _base([_ok_point(measurand={"base_quantity": "not_a_quantity"})]))
+inv("MDE102", "error", 1, True, "Point unit incompatible with measurand canonical unit",
+    _base([_ok_point(unit="A", measurand={"base_quantity": "voltage", "phase_ref": "L1_N"})]))
+
+# Warnings (§30.2) — exit 0 (warnings do not fail by default).
+inv("MDW001", "warning", 0, True, "Multi-word value missing byte/word order",
+    _base([_ok_point(storage_type="U32", value_type={"primitive": "UINT32"},
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 2})]))
+inv("MDW002", "warning", 0, True, "Missing description",
+    _base([_ok_point(description=None)]))
+inv("MDW101", "warning", 0, True, "Unknown unit string",
+    _base([_ok_point(unit="blorp")]))
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def main(check: bool) -> int:
+    base = FIX
+    if check:
+        import tempfile
+        base = Path(tempfile.mkdtemp(prefix="moddef-fix-"))
+
+    manifest = {"golden": [], "invalid": []}
+    problems = []
+
+    # Golden
+    for name, doc in GOLDEN.items():
+        errs = sorted(VALIDATOR.iter_errors(doc), key=lambda e: list(e.path))
+        if errs:
+            problems.append(f"golden {name}: schema rejected a valid fixture: {errs[0].message}")
+            continue
+        d = base / "golden" / name
+        jpath = d / f"{name}.moddef.json"
+        ypath = d / f"{name}.moddef.yaml"
+        bpath = d / f"{name}.moddef"
+        write_json(jpath, doc)
+        ypath.write_text(yaml.safe_dump(doc, sort_keys=True, default_flow_style=False))
+        # yaml<->json equivalence
+        if yaml.safe_load(ypath.read_text()) != json.loads(jpath.read_text()):
+            problems.append(f"golden {name}: yaml != json")
+        # binary leg via Go (round-trip verified inside the tool)
+        r = subprocess.run(["go", "run", "./cmd/moddef-fixturegen",
+                            "-json", str(jpath), "-out", str(bpath)],
+                           cwd=str(ROOT / "go"), capture_output=True, text=True)
+        if r.returncode != 0:
+            problems.append(f"golden {name}: binary build failed: {r.stderr.strip()}")
+        manifest["golden"].append({
+            "name": name,
+            "files": {"json": f"golden/{name}/{name}.moddef.json",
+                      "yaml": f"golden/{name}/{name}.moddef.yaml",
+                      "binary": f"golden/{name}/{name}.moddef"},
+            "roundtrip": "lossless", "schema": "valid",
+        })
+
+    # Invalid
+    for spec in INVALID:
+        rid = spec["rule"]
+        d = base / "invalid" / rid
+        write_json(d / "doc.moddef.json", spec["doc"])
+        valid = VALIDATOR.is_valid(spec["doc"])
+        if valid != spec["schema_valid"]:
+            problems.append(f"invalid {rid}: schema_valid expected {spec['schema_valid']}, got {valid}")
+        manifest["invalid"].append({
+            "rule": rid, "file": f"invalid/{rid}/doc.moddef.json",
+            "severity": spec["severity"], "exit_code": spec["exit_code"],
+            "schema_valid": spec["schema_valid"], "description": spec["description"],
+        })
+
+    (base / "manifest.yaml").write_text(
+        "# Generated by tools/build_fixtures.py — do not edit by hand.\n"
+        + yaml.safe_dump(manifest, sort_keys=False, default_flow_style=False))
+
+    print(f"golden: {len(manifest['golden'])}  invalid: {len(manifest['invalid'])}")
+    if problems:
+        print("PROBLEMS:")
+        for p in problems:
+            print("  -", p)
+        return 1
+    if check:
+        # Compare only generated artifacts; README.md is hand-authored.
+        r = subprocess.run(["diff", "-ruN", "--exclude=README.md", str(FIX), str(base)],
+                           capture_output=True, text=True)
+        if r.stdout.strip():
+            print("DRIFT: committed fixtures differ from regenerated:")
+            print(r.stdout[:4000])
+            return 1
+        print("no drift.")
+    print("OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main("--check" in sys.argv[1:]))

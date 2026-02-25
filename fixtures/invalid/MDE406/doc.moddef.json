@@ -1,0 +1,49 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "b",
+          "length_words": 10,
+          "points": [
+            {
+              "access": "READ_ONLY",
+              "description": "d",
+              "mapping": {
+                "composed": {
+                  "base": 0,
+                  "exponent": {
+                    "offset": 1,
+                    "space": "HOLDING_REGISTER"
+                  },
+                  "mantissa": {
+                    "offset": 0,
+                    "space": "HOLDING_REGISTER"
+                  }
+                },
+                "length_words": 2,
+                "offset": 0,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "P",
+              "point_id": "p",
+              "storage_type": "COMPOSED",
+              "unit": "V",
+              "value_type": {
+                "primitive": "DECIMAL"
+              }
+            }
+          ],
+          "space": "HOLDING_REGISTER",
+          "start_offset": 0
+        }
+      ],
+      "device_id": "d",
+      "model": "M",
+      "vendor": "V"
+    }
+  ],
+  "doc_id": "x",
+  "name": "X",
+  "version": "1.0.0"
+}
