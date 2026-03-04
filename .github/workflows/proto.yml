@@ -1,4 +1,4 @@
-name: proto
+name: ci
 
 on:
   push:
@@ -12,17 +12,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # needed for `buf breaking` against main
-
       - uses: bufbuild/buf-action@v1
         with:
-          # Runs lint + build, breaking-change detection against the default
-          # branch, and format checking. Generation is verified below.
           breaking_against: "https://github.com/ModDefOrg/moddef.git#branch=main"
-
       - name: Verify stubs generate (all languages)
         run: buf generate
 
-  schema:
+  go-and-schema:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,13 +28,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
-      - name: Regenerate JSON Schema and check for drift
-        run: |
-          make schema
-          git diff --exit-code -- schema/moddef.schema.json \
-            || (echo "::error::schema/moddef.schema.json is stale — run 'make schema' and commit"; exit 1)
-      - name: Rebuild fixtures + validate against the schema (fail on drift)
+      - name: Generate Go stubs (go/genpb)
+        run: buf generate
+
+      - name: Go build + conformance tests
+        run: cd go && go build ./... && go test ./...
+
+      - name: Regenerate JSON Schema + fixtures, validate, fail on drift
         run: |
           python -m pip install --quiet jsonschema pyyaml
+          make schema
           python tools/build_fixtures.py --check
           python tools/validate_schema.py
+          git diff --exit-code -- schema/moddef.schema.json fixtures/ \
+            || (echo "::error::schema/fixtures are stale — run 'make schema && make fixtures' and commit"; exit 1)

@@ -1,4 +1,4 @@
-.PHONY: lint build generate schema fixtures check
+.PHONY: lint build generate schema fixtures test check
 
 # Lint + compile the proto schema.
 lint:
@@ -16,8 +16,13 @@ schema:
 	cd go && go run ./cmd/moddef-jsonschema -in ../build/descriptor.binpb -out ../schema/moddef.schema.json
 
 # Rebuild compliance fixtures (golden triples + invalid corpus + manifest).
+# Requires generated Go stubs — run `make generate` first on a fresh checkout.
 fixtures:
 	python3 tools/build_fixtures.py
+
+# Go build + conformance tests (run `make generate` first for go/genpb).
+test:
+	cd go && go build ./... && go test ./...
 
 # CI gate: regenerate schema + fixtures and fail if anything drifts.
 check: lint
