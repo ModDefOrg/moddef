@@ -1,0 +1,202 @@
+package codec
+
+import (
+	"math/big"
+	"testing"
+	"time"
+
+	moddefv1 "github.com/ModDefOrg/moddef/go/genpb/moddef/v1"
+)
+
+func prim(t moddefv1.PrimitiveType) *moddefv1.ValueType {
+	return &moddefv1.ValueType{Kind: &moddefv1.ValueType_Primitive{Primitive: t}}
+}
+
+func mustRat(t *testing.T, v any) *big.Rat {
+	t.Helper()
+	r, ok := v.(*big.Rat)
+	if !ok {
+		t.Fatalf("expected *big.Rat, got %T (%v)", v, v)
+	}
+	return r
+}
+
+func TestDecodeScaledU16(t *testing.T) {
+	p := &moddefv1.Point{
+		StorageType: moddefv1.StorageType_U16,
+		ValueType:   prim(moddefv1.PrimitiveType_DECIMAL),
+		Mapping:     &moddefv1.Mapping{},
+		Transform:   &moddefv1.Transform{Scale: &moddefv1.Rational{Numerator: 1, Denominator: 100}},
+	}
+	got, err := DecodePoint(p, []uint16{1234}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(1234, 100)) != 0 {
+		t.Errorf("got %s, want 1234/100", r.RatString())
+	}
+}
+
+func TestDecodeSignedS16(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_S16, ValueType: prim(moddefv1.PrimitiveType_INT32), Mapping: &moddefv1.Mapping{}}
+	got, err := DecodePoint(p, []uint16{0xFFFF}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.(int64) != -1 {
+		t.Errorf("got %v, want -1", got)
+	}
+}
+
+func TestDecodeU32WordOrder(t *testing.T) {
+	// 0x00010002 == 65538, big word order.
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_U32, ValueType: prim(moddefv1.PrimitiveType_UINT32),
+		Mapping: &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN}}
+	got, _ := DecodePoint(p, []uint16{0x0001, 0x0002}, nil)
+	if got.(uint64) != 65538 {
+		t.Errorf("big word: got %v want 65538", got)
+	}
+	// Same value, little word order: registers swapped.
+	p.Mapping.WordOrder = moddefv1.WordOrder_WORD_LITTLE_ENDIAN
+	got, _ = DecodePoint(p, []uint16{0x0002, 0x0001}, nil)
+	if got.(uint64) != 65538 {
+		t.Errorf("little word: got %v want 65538", got)
+	}
+}
+
+func TestDecodeFloat32(t *testing.T) {
+	// 1.5f == 0x3FC00000
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_IEEE754_F32, ValueType: prim(moddefv1.PrimitiveType_FLOAT32),
+		Mapping: &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN}}
+	got, _ := DecodePoint(p, []uint16{0x3FC0, 0x0000}, nil)
+	if got.(float64) != 1.5 {
+		t.Errorf("got %v want 1.5", got)
+	}
+}
+
+func TestDecodeScaleRefPOW10(t *testing.T) {
+	// SunSpec: value = raw * 10^sf. raw=100, sf=-2 -> 1.0
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_S16, ValueType: prim(moddefv1.PrimitiveType_DECIMAL),
+		Mapping:   &moddefv1.Mapping{},
+		Transform: &moddefv1.Transform{ScaleRef: &moddefv1.ScaleRef{PointId: "sf", Mode: moddefv1.ScaleMode_POW10}}}
+	ctx := &Context{Refs: map[string]int64{"sf": -2}}
+	got, err := DecodePoint(p, []uint16{100}, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(1, 1)) != 0 {
+		t.Errorf("got %s want 1", r.RatString())
+	}
+	// positive sf: raw=5, sf=3 -> 5000
+	ctx.Refs["sf"] = 3
+	got, _ = DecodePoint(p, []uint16{5}, ctx)
+	if r := mustRat(t, got); r.Cmp(big.NewRat(5000, 1)) != 0 {
+		t.Errorf("got %s want 5000", r.RatString())
+	}
+}
+
+func TestDecodeScaleRefUnresolved(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_S16, ValueType: prim(moddefv1.PrimitiveType_DECIMAL),
+		Mapping:   &moddefv1.Mapping{},
+		Transform: &moddefv1.Transform{ScaleRef: &moddefv1.ScaleRef{PointId: "sf", Mode: moddefv1.ScaleMode_POW10}}}
+	if _, err := DecodePoint(p, []uint16{100}, &Context{}); err == nil {
+		t.Error("expected error when scale_ref is unresolved")
+	}
+}
+
+func TestDecodeSentinel(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_S16, ValueType: prim(moddefv1.PrimitiveType_DECIMAL),
+		Mapping:  &moddefv1.Mapping{},
+		NaValues: []*moddefv1.NaValue{{Raw: -32768, Meaning: "not_implemented"}}}
+	got, _ := DecodePoint(p, []uint16{0x8000}, nil)
+	u, ok := got.(Unavailable)
+	if !ok {
+		t.Fatalf("got %T, want Unavailable", got)
+	}
+	if u.Meaning != "not_implemented" {
+		t.Errorf("meaning %q", u.Meaning)
+	}
+	// a real value is not unavailable
+	got, _ = DecodePoint(p, []uint16{0x0064}, nil)
+	if _, ok := got.(Unavailable); ok {
+		t.Error("0x0064 should not be unavailable")
+	}
+}
+
+func TestDecodeFlags(t *testing.T) {
+	fl := &moddefv1.FlagSet{Bits: map[uint32]string{0: "over_voltage", 1: "under_voltage", 2: "over_temperature"}}
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_U32,
+		ValueType: &moddefv1.ValueType{Kind: &moddefv1.ValueType_Flags{Flags: fl}},
+		Mapping:   &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN}}
+	got, _ := DecodePoint(p, []uint16{0x0000, 0x0005}, nil) // bits 0 and 2
+	names := got.([]string)
+	want := []string{"over_voltage", "over_temperature"}
+	if len(names) != 2 || names[0] != want[0] || names[1] != want[1] {
+		t.Errorf("got %v want %v", names, want)
+	}
+}
+
+func TestDecodeComposed(t *testing.T) {
+	// mantissa=5 @reg0, exponent=2 @reg1, base 10 -> 500
+	c := &moddefv1.ComposedMapping{
+		Base:     10,
+		Mantissa: &moddefv1.Mapping{Offset: 0},
+		Exponent: &moddefv1.Mapping{Offset: 1},
+	}
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_COMPOSED, Mapping: &moddefv1.Mapping{Composed: c}}
+	got, err := DecodePoint(p, []uint16{5, 2}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(500, 1)) != 0 {
+		t.Errorf("got %s want 500", r.RatString())
+	}
+}
+
+func TestDecodeDateTimeEpoch(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_U32, ValueType: prim(moddefv1.PrimitiveType_DATETIME),
+		Mapping:  &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN},
+		Datetime: &moddefv1.DateTimeSpec{Encoding: moddefv1.DateTimeEncoding_EPOCH_S}}
+	// 1_700_000_000 = 0x6553F100
+	got, _ := DecodePoint(p, []uint16{0x6553, 0xF100}, nil)
+	tm := got.(time.Time)
+	if tm.Unix() != 1700000000 {
+		t.Errorf("got %d want 1700000000", tm.Unix())
+	}
+}
+
+func TestDecodeBCD(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_BCD, ValueType: prim(moddefv1.PrimitiveType_UINT32),
+		Mapping: &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN}}
+	got, _ := DecodePoint(p, []uint16{0x1234}, nil) // BCD 1234
+	if got.(int64) != 1234 {
+		t.Errorf("got %v want 1234", got)
+	}
+}
+
+func TestDecodeRegisterFields(t *testing.T) {
+	// 0x01_02_0003 -> major=1, minor=2, patch=3
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_U32, ValueType: prim(moddefv1.PrimitiveType_UINT32),
+		Mapping: &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN},
+		Fields: []*moddefv1.RegisterField{
+			{FieldId: "major", BitOffset: 24, BitLength: 8},
+			{FieldId: "minor", BitOffset: 16, BitLength: 8},
+			{FieldId: "patch", BitOffset: 0, BitLength: 16},
+		}}
+	got, _ := DecodePoint(p, []uint16{0x0102, 0x0003}, nil)
+	fields := got.(map[string]any)
+	if fields["major"].(uint64) != 1 || fields["minor"].(uint64) != 2 || fields["patch"].(uint64) != 3 {
+		t.Errorf("got %v", fields)
+	}
+}
+
+func TestDecodeString(t *testing.T) {
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_STRING_ASCII, ValueType: prim(moddefv1.PrimitiveType_STRING),
+		Mapping: &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN,
+			StringEncoding: &moddefv1.StringEncoding{Charset: moddefv1.Charset_ASCII, Termination: moddefv1.Termination_NULL_TERMINATED}}}
+	// "AB" then null
+	got, _ := DecodePoint(p, []uint16{0x4142, 0x0000}, nil)
+	if got.(string) != "AB" {
+		t.Errorf("got %q want AB", got)
+	}
+}
