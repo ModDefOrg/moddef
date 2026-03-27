@@ -130,3 +130,63 @@ invalid:
   exit_code: 0
   schema_valid: true
   description: Unknown unit string
+- rule: MDE005
+  file: invalid/MDE005/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Duplicate enum id
+- rule: MDE006
+  file: invalid/MDE006/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Duplicate struct id
+- rule: MDE007
+  file: invalid/MDE007/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Duplicate measurand id
+- rule: MDE403
+  file: invalid/MDE403/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Struct reference does not resolve
+- rule: MDE404
+  file: invalid/MDE404/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: String storage missing length/encoding
+- rule: MDE501
+  file: invalid/MDE501/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Command point missing write semantics
+- rule: MDW003
+  file: invalid/MDW003/doc.moddef.json
+  severity: warning
+  exit_code: 0
+  schema_valid: true
+  description: Duplicate human-readable names
+- rule: MDW104
+  file: invalid/MDW104/doc.moddef.json
+  severity: warning
+  exit_code: 0
+  schema_valid: true
+  description: Phase reference used for frequency
+- rule: MDW301
+  file: invalid/MDW301/doc.moddef.json
+  severity: warning
+  exit_code: 0
+  schema_valid: true
+  description: Suspicious 1-based Modicon address
+- rule: MDW402
+  file: invalid/MDW402/doc.moddef.json
+  severity: warning
+  exit_code: 0
+  schema_valid: true
+  description: Unused enum definition

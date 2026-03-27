@@ -311,6 +311,40 @@ inv("MDW002", "warning", 0, True, "Missing description",
 inv("MDW101", "warning", 0, True, "Unknown unit string",
     _base([_ok_point(unit="blorp")]))
 
+# Structural duplicates after resolution (§28.1).
+_d = _base(); _d["enums"] = [{"type_id": "dup", "values": [{"value": 0, "name": "A"}]},
+                             {"type_id": "dup", "values": [{"value": 1, "name": "B"}]}]
+inv("MDE005", "error", 1, True, "Duplicate enum id", _d)
+_d = _base(); _d["structs"] = [{"type_id": "dup"}, {"type_id": "dup"}]
+inv("MDE006", "error", 1, True, "Duplicate struct id", _d)
+_d = _base(); _d["measurands"] = [{"measurand_id": "dup"}, {"measurand_id": "dup"}]
+inv("MDE007", "error", 1, True, "Duplicate measurand id", _d)
+
+# Type (§28.4).
+inv("MDE403", "error", 1, True, "Struct reference does not resolve",
+    _base([_ok_point(value_type={"struct_ref": {"type_id": "missing"}})]))
+inv("MDE404", "error", 1, True, "String storage missing length/encoding",
+    _base([_ok_point(storage_type="STRING_ASCII", value_type={"primitive": "STRING"}, unit=None)]))
+
+# Access (§28.5).
+inv("MDE501", "error", 1, True, "Command point missing write semantics",
+    _base([_ok_point(access="COMMAND", value_type={"primitive": "UINT32"})]))
+
+# Warnings (§30.2).
+inv("MDW003", "warning", 0, True, "Duplicate human-readable names",
+    _base([_ok_point(point_id="a", name="Dup"),
+           _ok_point(point_id="b", name="Dup",
+                     mapping={"space": "HOLDING_REGISTER", "offset": 1, "length_words": 1})]))
+inv("MDW104", "warning", 0, True, "Phase reference used for frequency",
+    _base([_ok_point(unit="Hz", measurand={"base_quantity": "frequency", "phase_ref": "L1"})]))
+inv("MDW301", "warning", 0, True, "Suspicious 1-based Modicon address",
+    {"doc_id": "x", "name": "X", "version": "1.0.0",
+     "devices": [{"device_id": "d", "vendor": "V", "model": "M",
+        "blocks": [{"block_id": "b", "space": "HOLDING_REGISTER", "start_offset": 30000, "length_words": 10,
+            "points": [_ok_point(mapping={"space": "HOLDING_REGISTER", "offset": 30001, "length_words": 1})]}]}]})
+_d = _base(); _d["enums"] = [{"type_id": "unused", "values": [{"value": 0, "name": "X"}]}]
+inv("MDW402", "warning", 0, True, "Unused enum definition", _d)
+
 
 def write_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

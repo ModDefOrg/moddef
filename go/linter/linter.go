@@ -1,6 +1,7 @@
 // Package linter validates a ModDef document against the rule registry
-// (spec/clarifications.md §7). It implements the rules exercised by the
-// compliance fixtures; more rules are added alongside the registry.
+// (spec/clarifications.md §7). Local rules run on the document alone; rules
+// that depend on resolved imports run when an *External symbol set is supplied
+// (see go/resolve).
 package linter
 
 import (
@@ -30,6 +31,16 @@ func (f Finding) String() string {
 	return fmt.Sprintf("%s [%s] %s: %s", f.Rule, f.Severity, f.Path, f.Message)
 }
 
+// External carries import-resolution results so the linter can check
+// cross-document references. nil means "lint locally only".
+type External struct {
+	EnumIDs      map[string]bool
+	StructIDs    map[string]bool
+	MeasurandIDs map[string]bool
+	Imports      []string  // resolved import URIs
+	Findings     []Finding // MDE201–MDE204 from resolution
+}
+
 // Result is the outcome of linting a document.
 type Result struct {
 	Findings []Finding
@@ -45,57 +56,16 @@ func (r Result) HasErrors() bool {
 	return false
 }
 
-// knownBaseQuantities are the catalog base quantities (spec §22.1 / §23).
-var knownBaseQuantities = set(
-	"active_power", "reactive_power", "apparent_power", "power_factor",
-	"energy_active", "energy_reactive", "energy_apparent",
-	"voltage", "current", "frequency", "temperature",
-	"state_of_charge", "state_of_health",
-	"battery_voltage", "battery_current", "battery_power",
-	"charge_limit", "discharge_limit",
-	"pv_voltage", "pv_current", "pv_power", "dc_bus_voltage",
-	"inverter_temperature", "inverter_status",
-	"device_status", "alarm_status", "fault_code", "warning_code",
-	"communication_status",
-)
-
-// unitsByBase lists units considered compatible with each base quantity.
-var unitsByBase = map[string][]string{
-	"voltage":        {"V", "kV", "mV"},
-	"battery_voltage": {"V", "kV", "mV"},
-	"pv_voltage":     {"V", "kV", "mV"},
-	"dc_bus_voltage": {"V", "kV", "mV"},
-	"current":        {"A", "mA", "kA"},
-	"battery_current": {"A", "mA", "kA"},
-	"pv_current":     {"A", "mA", "kA"},
-	"active_power":   {"W", "kW", "MW"},
-	"battery_power":  {"W", "kW", "MW"},
-	"pv_power":       {"W", "kW", "MW"},
-	"reactive_power": {"var", "kvar", "Mvar"},
-	"apparent_power": {"VA", "kVA", "MVA"},
-	"energy_active":  {"Wh", "kWh", "MWh"},
-	"energy_reactive": {"varh", "kvarh"},
-	"energy_apparent": {"VAh", "kVAh"},
-	"frequency":      {"Hz"},
-	"temperature":    {"degC", "K"},
-	"inverter_temperature": {"degC", "K"},
-	"state_of_charge": {"%"},
-	"state_of_health": {"%"},
-	"power_factor":   {"1", ""},
-}
-
-// knownUnits is the set of recognized unit strings (spec §10.3).
-var knownUnits = set(
-	"V", "kV", "mV", "A", "mA", "kA", "W", "kW", "MW", "var", "kvar", "Mvar",
-	"VA", "kVA", "MVA", "Wh", "kWh", "MWh", "varh", "kvarh", "VAh", "kVAh",
-	"Hz", "%", "degC", "K", "Ohm", "uF", "1", "s", "ms", "min", "h",
-)
-
-// Lint runs all implemented rules over a document.
-func Lint(doc *moddefv1.ModDefDocument) Result {
+// Lint runs the implemented rules over a document. ext may be nil.
+func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 	var r Result
 	add := func(rule string, sev Severity, path, msg string) {
 		r.Findings = append(r.Findings, Finding{rule, sev, msg, path})
+	}
+
+	// Surface resolution findings (MDE201–MDE204).
+	if ext != nil {
+		r.Findings = append(r.Findings, ext.Findings...)
 	}
 
 	// §28.1 Structural
@@ -106,20 +76,33 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 		add("MDE002", Error, "version", "document version is missing")
 	}
 
-	enumIDs := set()
-	for _, e := range doc.GetEnums() {
-		enumIDs[e.GetTypeId()] = struct{}{}
+	// Symbol sets (local + external) and local-duplicate detection (MDE005–007).
+	enumIDs := dupCheck(typeIDs(doc.GetEnums(), func(e *moddefv1.EnumType) string { return e.GetTypeId() }),
+		"MDE005", "enum", add)
+	structIDs := dupCheck(typeIDs(doc.GetStructs(), func(s *moddefv1.StructType) string { return s.GetTypeId() }),
+		"MDE006", "struct", add)
+	measIDs := dupCheck(typeIDs(doc.GetMeasurands(), func(m *moddefv1.MeasurandDefinition) string { return m.GetMeasurandId() }),
+		"MDE007", "measurand", add)
+	if ext != nil {
+		mergeSet(enumIDs, ext.EnumIDs)
+		mergeSet(structIDs, ext.StructIDs)
+		mergeSet(measIDs, ext.MeasurandIDs)
 	}
 
+	usedEnums := map[string]bool{}
+	usedAliases := map[string]bool{}
 	seenDevice := map[string]bool{}
+
 	for di, dev := range doc.GetDevices() {
 		dpath := fmt.Sprintf("devices[%d]", di)
+
 		if seenDevice[dev.GetDeviceId()] {
 			add("MDE003", Error, dpath, fmt.Sprintf("duplicate device profile id %q", dev.GetDeviceId()))
 		}
 		seenDevice[dev.GetDeviceId()] = true
 
 		seenPoint := map[string]bool{}
+		seenName := map[string]bool{}
 		type rng struct {
 			space  moddefv1.AddressSpace
 			lo, hi uint32
@@ -136,6 +119,13 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 				}
 				seenPoint[pt.GetPointId()] = true
 
+				if n := pt.GetName(); n != "" {
+					if seenName[n] {
+						add("MDW003", Warning, ppath, fmt.Sprintf("duplicate human-readable name %q", n))
+					}
+					seenName[n] = true
+				}
+
 				m := pt.GetMapping()
 
 				// §28.3 mapping rules (skip discovery/model-relative blocks)
@@ -149,11 +139,9 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 					if width == 0 {
 						width = 1
 					}
-					// MDE304: coil/discrete must not define length_words
 					if (space == moddefv1.AddressSpace_COIL || space == moddefv1.AddressSpace_DISCRETE_INPUT) && length > 0 {
 						add("MDE304", Error, ppath, "length_words must not be set on COIL/DISCRETE_INPUT mapping")
 					}
-					// MDE302: point within block range
 					lo := m.GetOffset()
 					hi := lo + width
 					blo := blk.GetStartOffset()
@@ -161,13 +149,17 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 					if blk.GetLengthWords() > 0 && (lo < blo || hi > bhi) {
 						add("MDE302", Error, ppath, fmt.Sprintf("point range [%d,%d) falls outside block range [%d,%d)", lo, hi, blo, bhi))
 					}
-					// collect for overlap detection (registers only)
 					if space == moddefv1.AddressSpace_INPUT_REGISTER || space == moddefv1.AddressSpace_HOLDING_REGISTER {
 						if !blk.GetOverlay() {
 							ranges = append(ranges, rng{space, lo, hi, ppath})
 						}
+						// MDW301: a point offset that looks like an unconverted
+						// 1-based Modicon address (3xxxx/4xxxx) rather than a
+						// 0-based offset.
+						if lo >= 30001 {
+							add("MDW301", Warning, ppath, fmt.Sprintf("offset %d looks like a 1-based Modicon address, not a 0-based offset", lo))
+						}
 					}
-					// MDW001: multi-word missing order
 					if length > 1 {
 						if m.GetByteOrder() == moddefv1.ByteOrder_BYTE_ORDER_UNSPECIFIED ||
 							m.GetWordOrder() == moddefv1.WordOrder_WORD_ORDER_UNSPECIFIED {
@@ -177,7 +169,7 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 				}
 
 				// §28.4 type rules
-				lintValueType(pt.GetValueType(), enumIDs, ppath, add)
+				lintValueType(pt.GetValueType(), enumIDs, structIDs, ppath, add, usedEnums)
 				if t := pt.GetTransform(); t != nil {
 					if s := t.GetScale(); s != nil && s.GetDenominator() == 0 {
 						add("MDE405", Error, ppath, "scale denominator is zero")
@@ -189,15 +181,39 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 				if m != nil && m.GetComposed() != nil && m.GetComposed().GetBase() == 0 {
 					add("MDE406", Error, ppath, "composed mapping base is zero")
 				}
+				// MDE404: string storage must define length and encoding.
+				if st := pt.GetStorageType(); st == moddefv1.StorageType_STRING_ASCII || st == moddefv1.StorageType_STRING_UTF8 {
+					if m == nil || m.GetLengthWords() == 0 || m.GetStringEncoding() == nil {
+						add("MDE404", Error, ppath, "string storage must define length_words and string_encoding")
+					}
+				}
+				// MDE501: command points must define write semantics.
+				if pt.GetAccess() == moddefv1.AccessMode_COMMAND && pt.GetWrite() == nil {
+					add("MDE501", Error, ppath, "command point must define write semantics")
+				}
 
 				// §28.6 measurand rules
-				if meas := pt.GetMeasurand(); meas != nil && meas.GetBaseQuantity() != "" {
-					bq := meas.GetBaseQuantity()
-					if !has(knownBaseQuantities, bq) {
-						add("MDE101", Error, ppath, fmt.Sprintf("unknown measurand base_quantity %q", bq))
-					} else if u := pt.GetUnit(); u != "" {
-						if allowed, ok := unitsByBase[bq]; ok && !contains(allowed, u) {
-							add("MDE102", Error, ppath, fmt.Sprintf("unit %q incompatible with measurand %q", u, bq))
+				if meas := pt.GetMeasurand(); meas != nil {
+					if id := meas.GetMeasurandId(); id != "" {
+						if al := aliasOf(id); al != "" {
+							usedAliases[al] = true
+						}
+						if !measIDs[id] && (ext != nil || len(doc.GetImports()) == 0) {
+							add("MDE104", Error, ppath, fmt.Sprintf("measurand reference %q does not resolve", id))
+						}
+					}
+					if bq := meas.GetBaseQuantity(); bq != "" {
+						if !has(knownBaseQuantities, bq) {
+							add("MDE101", Error, ppath, fmt.Sprintf("unknown measurand base_quantity %q", bq))
+						} else if u := pt.GetUnit(); u != "" {
+							if allowed, ok := unitsByBase[bq]; ok && !contains(allowed, u) {
+								add("MDE102", Error, ppath, fmt.Sprintf("unit %q incompatible with measurand %q", u, bq))
+							}
+						}
+						// MDW104: phase reference on a non-phase quantity.
+						if bq == "frequency" && meas.GetPhaseRef() != moddefv1.PhaseRef_PHASE_REF_UNSPECIFIED &&
+							meas.GetPhaseRef() != moddefv1.PhaseRef_PHASE_NONE {
+							add("MDW104", Warning, ppath, "phase reference used for a non-phase quantity (frequency)")
 						}
 					}
 				}
@@ -223,22 +239,127 @@ func Lint(doc *moddefv1.ModDefDocument) Result {
 		}
 	}
 
+	// MDW402: locally-defined enum never referenced.
+	for _, e := range doc.GetEnums() {
+		if !usedEnums[e.GetTypeId()] {
+			add("MDW402", Warning, "enums", fmt.Sprintf("enum %q is defined but never used", e.GetTypeId()))
+		}
+	}
+
+	// MDW205: aliased import never referenced (needs resolution context).
+	if ext != nil {
+		for _, imp := range doc.GetImports() {
+			if al := imp.GetAlias(); al != "" && !usedAliases[al] {
+				add("MDW205", Warning, "imports", fmt.Sprintf("import %q (alias %q) is never used", imp.GetUri(), al))
+			}
+		}
+	}
+
 	return r
 }
 
-func lintValueType(vt *moddefv1.ValueType, enumIDs map[string]struct{}, path string, add func(string, Severity, string, string)) {
+func lintValueType(vt *moddefv1.ValueType, enumIDs, structIDs map[string]bool, path string, add func(string, Severity, string, string), usedEnums map[string]bool) {
 	if vt == nil {
 		return
 	}
 	if ref := vt.GetEnumRef(); ref != nil {
-		if _, ok := enumIDs[ref.GetTypeId()]; !ok {
+		usedEnums[ref.GetTypeId()] = true
+		if !enumIDs[ref.GetTypeId()] {
 			add("MDE402", Error, path, fmt.Sprintf("enum reference %q does not resolve", ref.GetTypeId()))
 		}
 	}
+	if ref := vt.GetStructRef(); ref != nil {
+		if !structIDs[ref.GetTypeId()] {
+			add("MDE403", Error, path, fmt.Sprintf("struct reference %q does not resolve", ref.GetTypeId()))
+		}
+	}
 	if arr := vt.GetArray(); arr != nil {
-		lintValueType(arr.GetElementType(), enumIDs, path+".array", add)
+		lintValueType(arr.GetElementType(), enumIDs, structIDs, path+".array", add, usedEnums)
 	}
 }
+
+// typeIDs returns the list of ids extracted by f.
+func typeIDs[T any](items []T, f func(T) string) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, f(it))
+	}
+	return out
+}
+
+// dupCheck builds a presence set and reports duplicates via rule.
+func dupCheck(ids []string, rule, kind string, add func(string, Severity, string, string)) map[string]bool {
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if seen[id] {
+			add(rule, Error, kind+"s", fmt.Sprintf("duplicate %s id %q", kind, id))
+		}
+		seen[id] = true
+	}
+	return seen
+}
+
+func mergeSet(dst, src map[string]bool) {
+	for k := range src {
+		dst[k] = true
+	}
+}
+
+func aliasOf(qualified string) string {
+	if i := strings.IndexByte(qualified, ':'); i > 0 {
+		return qualified[:i]
+	}
+	return ""
+}
+
+// knownBaseQuantities are the catalog base quantities (spec §22.1 / §23).
+var knownBaseQuantities = set(
+	"active_power", "reactive_power", "apparent_power", "power_factor",
+	"energy_active", "energy_reactive", "energy_apparent",
+	"voltage", "current", "frequency", "temperature",
+	"state_of_charge", "state_of_health",
+	"battery_voltage", "battery_current", "battery_power",
+	"charge_limit", "discharge_limit",
+	"pv_voltage", "pv_current", "pv_power", "dc_bus_voltage",
+	"inverter_temperature", "inverter_status",
+	"device_status", "alarm_status", "fault_code", "warning_code",
+	"communication_status",
+)
+
+// unitsByBase lists units considered compatible with each base quantity.
+var unitsByBase = map[string][]string{
+	"voltage":               {"V", "kV", "mV"},
+	"battery_voltage":       {"V", "kV", "mV"},
+	"pv_voltage":            {"V", "kV", "mV"},
+	"dc_bus_voltage":        {"V", "kV", "mV"},
+	"current":               {"A", "mA", "kA"},
+	"battery_current":       {"A", "mA", "kA"},
+	"pv_current":            {"A", "mA", "kA"},
+	"active_power":          {"W", "kW", "MW"},
+	"battery_power":         {"W", "kW", "MW"},
+	"pv_power":              {"W", "kW", "MW"},
+	"reactive_power":        {"var", "kvar", "Mvar"},
+	"apparent_power":        {"VA", "kVA", "MVA"},
+	"energy_active":         {"Wh", "kWh", "MWh"},
+	"energy_reactive":       {"varh", "kvarh"},
+	"energy_apparent":       {"VAh", "kVAh"},
+	"frequency":             {"Hz"},
+	"temperature":           {"degC", "K"},
+	"inverter_temperature":  {"degC", "K"},
+	"state_of_charge":       {"%"},
+	"state_of_health":       {"%"},
+	"power_factor":          {"1", ""},
+}
+
+// knownUnits is the set of recognized unit strings (spec §10.3).
+var knownUnits = set(
+	"V", "kV", "mV", "A", "mA", "kA", "W", "kW", "MW", "var", "kvar", "Mvar",
+	"VA", "kVA", "MVA", "Wh", "kWh", "MWh", "varh", "kvarh", "VAh", "kVAh",
+	"Hz", "%", "degC", "K", "Ohm", "uF", "1", "s", "ms", "min", "h",
+)
 
 func set(items ...string) map[string]struct{} {
 	m := make(map[string]struct{}, len(items))

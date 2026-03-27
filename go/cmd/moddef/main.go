@@ -11,7 +11,22 @@ import (
 
 	"github.com/ModDefOrg/moddef/go/core"
 	"github.com/ModDefOrg/moddef/go/linter"
+	"github.com/ModDefOrg/moddef/go/resolve"
 )
+
+// externalFrom adapts resolution output to the linter's External symbol set.
+func externalFrom(s *resolve.Symbols) *linter.External {
+	findings := make([]linter.Finding, 0, len(s.Findings))
+	for _, f := range s.Findings {
+		findings = append(findings, linter.Finding{
+			Rule: f.Rule, Severity: linter.Severity(f.Severity), Message: f.Message, Path: f.Path,
+		})
+	}
+	return &linter.External{
+		EnumIDs: s.EnumIDs, StructIDs: s.StructIDs, MeasurandIDs: s.MeasurandIDs,
+		Imports: s.Imports, Findings: findings,
+	}
+}
 
 const usage = `moddef — ModDef tooling
 
@@ -67,7 +82,8 @@ func cmdLint(args []string) int {
 		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
 		return 2 // §29.2 parse error
 	}
-	res := linter.Lint(doc)
+	syms := resolve.Resolve(doc, args[0], &resolve.FSLoader{PackageRoots: []string{"stdlib"}})
+	res := linter.Lint(doc, externalFrom(syms))
 	for _, f := range res.Findings {
 		fmt.Println(f)
 	}

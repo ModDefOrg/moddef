@@ -97,7 +97,7 @@ func TestGoldenRoundTrip(t *testing.T) {
 				}
 			}
 			// Golden documents must lint without errors.
-			if res := linter.Lint(binDoc); res.HasErrors() {
+			if res := linter.Lint(binDoc, nil); res.HasErrors() {
 				for _, fnd := range res.Findings {
 					t.Logf("  %s", fnd)
 				}
@@ -129,7 +129,7 @@ func TestInvalidCorpus(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected %s to load (schema-valid), got: %v", inv.Rule, err)
 			}
-			res := linter.Lint(doc)
+			res := linter.Lint(doc, nil)
 			found := false
 			for _, f := range res.Findings {
 				if f.Rule == inv.Rule {
