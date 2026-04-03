@@ -6,10 +6,12 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 
 	"github.com/ModDefOrg/moddef/go/core"
+	"github.com/ModDefOrg/moddef/go/gen/goclient"
 	"github.com/ModDefOrg/moddef/go/linter"
 	"github.com/ModDefOrg/moddef/go/resolve"
 )
@@ -35,6 +37,9 @@ usage:
   moddef lint <file>            validate a document (rules: spec §30)
   moddef inspect <file>         print a human-readable summary
   moddef build <in> [out]       build .moddef binary (default: <in>.moddef)
+  moddef fmt [--check] <file>   rewrite a document in canonical form
+  moddef gen --lang go --package <p> --input <f> [--out <file>]
+                                generate a typed client/catalog
 `
 
 func main() {
@@ -51,6 +56,10 @@ func main() {
 		os.Exit(cmdInspect(os.Args[2:]))
 	case "build":
 		os.Exit(cmdBuild(os.Args[2:]))
+	case "fmt":
+		os.Exit(cmdFmt(os.Args[2:]))
+	case "gen":
+		os.Exit(cmdGen(os.Args[2:]))
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		os.Exit(0)
@@ -124,6 +133,81 @@ func cmdInspect(args []string) int {
 		fmt.Printf("  device %s (%s %s): %d block(s), %d point(s)\n",
 			dev.GetDeviceId(), dev.GetVendor(), dev.GetModel(), len(dev.GetBlocks()), points)
 	}
+	return 0
+}
+
+func cmdFmt(args []string) int {
+	check := false
+	if len(args) > 0 && args[0] == "--check" {
+		check = true
+		args = args[1:]
+	}
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: moddef fmt [--check] <file>")
+		return 2
+	}
+	doc, format, err := core.Load(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
+		return 2
+	}
+	canonical, err := core.Marshal(doc, format)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fmt: %v\n", err)
+		return 5
+	}
+	current, _ := os.ReadFile(args[0])
+	if string(current) == string(canonical) {
+		return 0
+	}
+	if check {
+		fmt.Fprintf(os.Stderr, "%s is not canonically formatted\n", args[0])
+		return 1
+	}
+	if err := os.WriteFile(args[0], canonical, 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "fmt: %v\n", err)
+		return 5
+	}
+	fmt.Fprintf(os.Stderr, "formatted %s\n", args[0])
+	return 0
+}
+
+func cmdGen(args []string) int {
+	fs := flag.NewFlagSet("gen", flag.ContinueOnError)
+	lang := fs.String("lang", "go", "target language (go)")
+	pkg := fs.String("package", "moddefclient", "generated package name")
+	input := fs.String("input", "", "input .moddef document")
+	out := fs.String("out", "", "output file (default: stdout)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *input == "" {
+		fmt.Fprintln(os.Stderr, "gen: --input is required")
+		return 2
+	}
+	if *lang != "go" {
+		fmt.Fprintf(os.Stderr, "gen: unsupported --lang %q (only 'go' so far)\n", *lang)
+		return 2
+	}
+	doc, _, err := core.Load(*input)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
+		return 2
+	}
+	src, err := goclient.Generate(doc, *pkg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gen: %v\n", err)
+		return 4 // §29.2 generation error
+	}
+	if *out == "" || *out == "-" {
+		os.Stdout.Write(src)
+		return 0
+	}
+	if err := os.WriteFile(*out, src, 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "gen: %v\n", err)
+		return 4
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (%d bytes)\n", *out, len(src))
 	return 0
 }
 
