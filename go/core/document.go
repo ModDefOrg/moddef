@@ -100,31 +100,13 @@ func Marshal(doc *moddefv1.ModDefDocument, f Format) ([]byte, error) {
 	case FormatBinary:
 		return proto.MarshalOptions{Deterministic: true}.Marshal(doc)
 	case FormatJSON:
-		b, err := protojson.MarshalOptions{UseProtoNames: true, Indent: "  "}.Marshal(doc)
-		if err != nil {
-			return nil, err
-		}
-		// protojson output is non-deterministic in whitespace; normalize via
-		// a stable re-encode so conversions are reproducible.
-		var v any
-		if err := json.Unmarshal(b, &v); err != nil {
-			return nil, err
-		}
-		out, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return nil, err
-		}
-		return append(out, '\n'), nil
+		// Canonical JSON (ADR-0008): proto field names, sorted keys, defaults
+		// omitted, bare enum names, hybrid int representation.
+		return canonicalJSON(canonicalTree(doc)), nil
 	case FormatYAML:
-		jsonBytes, err := Marshal(doc, FormatJSON)
-		if err != nil {
-			return nil, err
-		}
-		var v any
-		if err := json.Unmarshal(jsonBytes, &v); err != nil {
-			return nil, err
-		}
-		return yaml.Marshal(v)
+		// Canonical YAML from the same tree (yaml.v3 sorts keys; ints stay
+		// integers regardless of magnitude).
+		return yaml.Marshal(canonicalTree(doc))
 	default:
 		return nil, fmt.Errorf("unknown format")
 	}

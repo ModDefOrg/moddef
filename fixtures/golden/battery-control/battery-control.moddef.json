@@ -12,7 +12,6 @@
               "description": "Battery SoC",
               "mapping": {
                 "length_words": 1,
-                "offset": 0,
                 "space": "HOLDING_REGISTER"
               },
               "measurand": {
@@ -100,7 +99,6 @@
                 },
                 {
                   "bit_length": 16,
-                  "bit_offset": 0,
                   "field_id": "patch",
                   "name": "Patch",
                   "value_type": {
@@ -151,8 +149,7 @@
                     "numerator": 10000
                   },
                   "min_value": {
-                    "denominator": 1,
-                    "numerator": 0
+                    "denominator": 1
                   },
                   "step": {
                     "denominator": 1,
@@ -185,8 +182,7 @@
               }
             }
           ],
-          "space": "HOLDING_REGISTER",
-          "start_offset": 0
+          "space": "HOLDING_REGISTER"
         }
       ],
       "device_id": "batt",

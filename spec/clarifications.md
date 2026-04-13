@@ -17,6 +17,7 @@ language implementations agree. Each clarification has a backing ADR in
 | 5 | Package resolution, registry, lockfile | Designed | [0005](./adr/0005-package-resolution.md) |
 | 6 | Canonical binary form | Designed | [0006](./adr/0006-canonical-binary-form.md) |
 | 7 | Linter rule registry | Defined (below) | [0007](./adr/0007-linter-rule-registry.md) |
+| 8 | Canonical text (JSON/YAML) form | Decided (hybrid ints) | [0008](./adr/0008-canonical-text-form.md) |
 
 ---
 

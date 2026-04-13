@@ -40,5 +40,6 @@ jobs:
           make schema
           python tools/build_fixtures.py --check
           python tools/validate_schema.py
+          make fmtcheck
           git diff --exit-code -- schema/moddef.schema.json fixtures/ \
             || (echo "::error::schema/fixtures are stale — run 'make schema && make fixtures' and commit"; exit 1)

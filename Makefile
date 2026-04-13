@@ -24,9 +24,16 @@ fixtures:
 test:
 	cd go && go build ./... && go test ./...
 
+# Assert golden fixtures are in canonical text form (ADR-0008).
+fmtcheck:
+	@for f in fixtures/golden/*/*.moddef.json fixtures/golden/*/*.moddef.yaml; do \
+		(cd go && go run ./cmd/moddef fmt --check "../$$f") || exit 1; \
+	done
+
 # CI gate: regenerate schema + fixtures and fail if anything drifts.
 check: lint
 	$(MAKE) schema
 	python3 tools/build_fixtures.py --check
 	python3 tools/validate_schema.py
+	$(MAKE) fmtcheck
 	git diff --exit-code -- schema/moddef.schema.json fixtures/

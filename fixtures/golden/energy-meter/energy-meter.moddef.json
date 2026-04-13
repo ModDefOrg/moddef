@@ -13,7 +13,6 @@
               "mapping": {
                 "byte_order": "BIG_ENDIAN",
                 "length_words": 2,
-                "offset": 0,
                 "space": "INPUT_REGISTER",
                 "word_order": "WORD_BIG_ENDIAN"
               },
@@ -104,8 +103,7 @@
               }
             }
           ],
-          "space": "INPUT_REGISTER",
-          "start_offset": 0
+          "space": "INPUT_REGISTER"
         }
       ],
       "device_id": "example-meter",
@@ -124,8 +122,7 @@
       "type_id": "device_status",
       "values": [
         {
-          "name": "OK",
-          "value": 0
+          "name": "OK"
         },
         {
           "name": "WARNING",

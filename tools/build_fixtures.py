@@ -351,6 +351,13 @@ def write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+def run_go(pkg: str, *args: str) -> str:
+    """Run a Go command; return "" on success or the stderr on failure."""
+    r = subprocess.run(["go", "run", pkg, *args],
+                       cwd=str(ROOT / "go"), capture_output=True, text=True)
+    return "" if r.returncode == 0 else (r.stderr.strip() or f"exit {r.returncode}")
+
+
 def main(check: bool) -> int:
     base = FIX
     if check:
@@ -370,17 +377,19 @@ def main(check: bool) -> int:
         jpath = d / f"{name}.moddef.json"
         ypath = d / f"{name}.moddef.yaml"
         bpath = d / f"{name}.moddef"
-        write_json(jpath, doc)
-        ypath.write_text(yaml.safe_dump(doc, sort_keys=True, default_flow_style=False))
+        write_json(jpath, doc)  # raw; canonicalized by the Go tool below
+        # The Go formatter is the single source of canonical text form (ADR-0008):
+        # canonicalize the JSON in place, then derive the YAML from it.
+        if err := run_go("./cmd/moddef", "fmt", str(jpath)):
+            problems.append(f"golden {name}: fmt failed: {err}")
+        if err := run_go("./cmd/moddef", "convert", str(jpath), str(ypath)):
+            problems.append(f"golden {name}: convert->yaml failed: {err}")
         # yaml<->json equivalence
         if yaml.safe_load(ypath.read_text()) != json.loads(jpath.read_text()):
             problems.append(f"golden {name}: yaml != json")
         # binary leg via Go (round-trip verified inside the tool)
-        r = subprocess.run(["go", "run", "./cmd/moddef-fixturegen",
-                            "-json", str(jpath), "-out", str(bpath)],
-                           cwd=str(ROOT / "go"), capture_output=True, text=True)
-        if r.returncode != 0:
-            problems.append(f"golden {name}: binary build failed: {r.stderr.strip()}")
+        if err := run_go("./cmd/moddef-fixturegen", "-json", str(jpath), "-out", str(bpath)):
+            problems.append(f"golden {name}: binary build failed: {err}")
         manifest["golden"].append({
             "name": name,
             "files": {"json": f"golden/{name}/{name}.moddef.json",
