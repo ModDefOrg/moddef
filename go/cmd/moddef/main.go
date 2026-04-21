@@ -9,10 +9,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/ModDefOrg/moddef/go/core"
 	"github.com/ModDefOrg/moddef/go/gen/goclient"
 	"github.com/ModDefOrg/moddef/go/linter"
+	"github.com/ModDefOrg/moddef/go/pkg"
 	"github.com/ModDefOrg/moddef/go/resolve"
 )
 
@@ -40,6 +43,9 @@ usage:
   moddef fmt [--check] <file>   rewrite a document in canonical form
   moddef gen --lang go --package <p> --input <f> [--out <file>]
                                 generate a typed client/catalog
+  moddef pack <dir> [--out <zip>]
+                                build a reusable package from a manifest
+  moddef lock <file>            write moddef.lock pinning resolved imports
 `
 
 func main() {
@@ -60,6 +66,10 @@ func main() {
 		os.Exit(cmdFmt(os.Args[2:]))
 	case "gen":
 		os.Exit(cmdGen(os.Args[2:]))
+	case "pack":
+		os.Exit(cmdPack(os.Args[2:]))
+	case "lock":
+		os.Exit(cmdLock(os.Args[2:]))
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		os.Exit(0)
@@ -208,6 +218,64 @@ func cmdGen(args []string) int {
 		return 4
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s (%d bytes)\n", *out, len(src))
+	return 0
+}
+
+func cmdPack(args []string) int {
+	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
+	out := fs.String("out", "", "output .zip path (default: <dir>/<name>-<version>.zip)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: moddef pack <dir> [--out <zip>]")
+		return 2
+	}
+	dir := fs.Arg(0)
+	outPath := *out
+	if outPath == "" {
+		// Probe the manifest for a default archive name.
+		if m, _, err := pkg.Pack(dir, ""); err == nil {
+			parts := strings.Split(m.PackageID, ":")
+			outPath = filepath.Join(dir, parts[len(parts)-1]+"-"+m.Version+".zip")
+		}
+	}
+	m, integrity, err := pkg.Pack(dir, outPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pack: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "packed %s@%s -> %s\n  integrity: %s\n", m.PackageID, m.Version, outPath, integrity)
+	return 0
+}
+
+func cmdLock(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: moddef lock <file>")
+		return 2
+	}
+	doc, _, err := core.Load(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
+		return 2
+	}
+	loader := &resolve.FSLoader{PackageRoots: []string{"stdlib"}}
+	lock, err := pkg.BuildLock(doc, args[0], loader)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lock: %v\n", err)
+		return 3 // §29.2 import resolution error
+	}
+	data, err := lock.Marshal()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lock: %v\n", err)
+		return 5
+	}
+	outPath := filepath.Join(filepath.Dir(args[0]), pkg.LockName)
+	if err := os.WriteFile(outPath, data, 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "lock: %v\n", err)
+		return 5
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (%d import(s))\n", outPath, len(lock.Imports))
 	return 0
 }
 

@@ -96,12 +96,17 @@ func (l *FSLoader) packagePath(uri string) (string, error) {
 	version := parts[len(parts)-1]
 	chain := parts[:len(parts)-1] // e.g. [moddef stdlib measurands]
 	name := chain[len(chain)-1]
-	rel := filepath.Join(append(chain, version)...)
+	fullRel := filepath.Join(append(append([]string{}, chain...), version)...)
 	for _, root := range l.PackageRoots {
 		for _, cand := range []string{
-			filepath.Join(root, rel, name+".moddef.yaml"),
-			filepath.Join(root, rel, name+".moddef.json"),
-			filepath.Join(root, filepath.Join(chain...), name+".moddef.yaml"),
+			// Compact layout (root is already the scope, e.g. PackageRoots=["stdlib"]):
+			filepath.Join(root, name, version, name+".moddef.yaml"),
+			filepath.Join(root, name, version, name+".moddef.json"),
+			filepath.Join(root, name, name+".moddef.yaml"),
+			filepath.Join(root, name+".moddef.yaml"),
+			// Full scope-chain layout:
+			filepath.Join(root, fullRel, name+".moddef.yaml"),
+			filepath.Join(root, fullRel, name+".moddef.json"),
 		} {
 			if _, err := os.Stat(cand); err == nil {
 				return cand, nil
