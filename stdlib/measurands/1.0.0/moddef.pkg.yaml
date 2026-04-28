@@ -1,0 +1,6 @@
+package_id: moddef:stdlib:measurands
+version: 1.0.0
+files:
+  - measurands.moddef.yaml
+dependencies: []
+checksum_algorithm: sha256

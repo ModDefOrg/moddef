@@ -1,0 +1,54 @@
+doc_id: moddef.stdlib.core
+name: ModDef Core Library
+version: 1.0.0
+
+# Common, reusable enum types (spec §20.1). Import this package and reference
+# these by id (or alias) from a point's value_type.enum_ref.
+
+enums:
+  - type_id: on_off
+    name: On/Off
+    values:
+      - { value: 0, name: "OFF" }
+      - { value: 1, name: "ON" }
+
+  - type_id: enable_disable
+    name: Enable/Disable
+    values:
+      - { value: 0, name: DISABLED }
+      - { value: 1, name: ENABLED }
+
+  - type_id: yes_no
+    name: Yes/No
+    values:
+      - { value: 0, name: "NO" }
+      - { value: 1, name: "YES" }
+
+  - type_id: operating_state
+    name: Operating State
+    description: Generic device operating state
+    values:
+      - { value: 0, name: "OFF" }
+      - { value: 1, name: STANDBY }
+      - { value: 2, name: STARTING }
+      - { value: 3, name: RUNNING }
+      - { value: 4, name: THROTTLED }
+      - { value: 5, name: SHUTTING_DOWN }
+      - { value: 6, name: FAULT }
+      - { value: 7, name: STANDBY_SLEEP }
+
+  - type_id: connection_status
+    name: Connection Status
+    description: Communication link status
+    values:
+      - { value: 0, name: DISCONNECTED }
+      - { value: 1, name: CONNECTING }
+      - { value: 2, name: CONNECTED }
+      - { value: 3, name: ERROR }
+
+  - type_id: health_status
+    name: Health Status
+    values:
+      - { value: 0, name: OK }
+      - { value: 1, name: WARNING }
+      - { value: 2, name: FAULT }

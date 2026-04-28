@@ -1,0 +1,81 @@
+doc_id: moddef.stdlib.ocpp-aliases
+name: ModDef OCPP Measurand Aliases
+version: 1.0.0
+
+# Maps OCPP 1.6 measurand names onto the ModDef semantic tuple model (spec §24),
+# so ModDef stays compatible with OCPP terminology without adopting it as the
+# core namespace.
+
+measurand_aliases:
+  # Energy registers
+  - alias: Energy.Active.Import.Register
+    source: OCPP_1_6
+    maps_to: { base_quantity: energy_active, direction: IMPORT, accumulation: REGISTER }
+  - alias: Energy.Active.Export.Register
+    source: OCPP_1_6
+    maps_to: { base_quantity: energy_active, direction: EXPORT, accumulation: REGISTER }
+  - alias: Energy.Reactive.Import.Register
+    source: OCPP_1_6
+    maps_to: { base_quantity: energy_reactive, direction: IMPORT, accumulation: REGISTER }
+  - alias: Energy.Reactive.Export.Register
+    source: OCPP_1_6
+    maps_to: { base_quantity: energy_reactive, direction: EXPORT, accumulation: REGISTER }
+
+  # Instantaneous power
+  - alias: Power.Active.Import
+    source: OCPP_1_6
+    maps_to: { base_quantity: active_power, direction: IMPORT }
+  - alias: Power.Active.Export
+    source: OCPP_1_6
+    maps_to: { base_quantity: active_power, direction: EXPORT }
+  - alias: Power.Reactive.Import
+    source: OCPP_1_6
+    maps_to: { base_quantity: reactive_power, direction: IMPORT }
+  - alias: Power.Reactive.Export
+    source: OCPP_1_6
+    maps_to: { base_quantity: reactive_power, direction: EXPORT }
+  - alias: Power.Factor
+    source: OCPP_1_6
+    maps_to: { base_quantity: power_factor }
+
+  # Voltage (phase references)
+  - alias: Voltage.L1-N
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L1_N }
+  - alias: Voltage.L2-N
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L2_N }
+  - alias: Voltage.L3-N
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L3_N }
+  - alias: Voltage.L1-L2
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L1_L2 }
+  - alias: Voltage.L2-L3
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L2_L3 }
+  - alias: Voltage.L3-L1
+    source: OCPP_1_6
+    maps_to: { base_quantity: voltage, phase_ref: L3_L1 }
+
+  # Current
+  - alias: Current.Import.L1
+    source: OCPP_1_6
+    maps_to: { base_quantity: current, direction: IMPORT, phase_ref: L1 }
+  - alias: Current.Import.L2
+    source: OCPP_1_6
+    maps_to: { base_quantity: current, direction: IMPORT, phase_ref: L2 }
+  - alias: Current.Import.L3
+    source: OCPP_1_6
+    maps_to: { base_quantity: current, direction: IMPORT, phase_ref: L3 }
+
+  # Misc
+  - alias: Frequency
+    source: OCPP_1_6
+    maps_to: { base_quantity: frequency }
+  - alias: SoC
+    source: OCPP_1_6
+    maps_to: { base_quantity: state_of_charge }
+  - alias: Temperature
+    source: OCPP_1_6
+    maps_to: { base_quantity: temperature }

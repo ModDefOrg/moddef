@@ -2,3 +2,4 @@
 /gen/
 /go/genpb/
 /build/
+*.zip

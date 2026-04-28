@@ -1,0 +1,147 @@
+doc_id: moddef.stdlib.sunspec
+name: ModDef SunSpec Library (starter)
+version: 1.0.0
+
+# A starter SunSpec mapping (spec §20.3) demonstrating the v0.4 constructs the
+# SunSpec ecosystem requires: model-chain discovery (§7.3) with model-relative
+# offsets, and register-referenced scale factors (§10.4, value = raw*10^SF).
+#
+# This covers the Common model (1) identification fields and the single-phase
+# inverter model (103) measurements. Additional SunSpec models are future work.
+
+devices:
+  - device_id: sunspec-inverter
+    vendor: SunSpec
+    model: "Model 103 (single-phase inverter)"
+    family: SunSpec
+    supported_transports: [MODBUS_TCP, MODBUS_RTU]
+    blocks:
+      # --- Common model (1): device identification ---
+      - block_id: common
+        name: SunSpec Common Model
+        space: HOLDING_REGISTER
+        start_offset: 40000
+        length_words: 69
+        discovery:
+          kind: SUNSPEC
+          anchor_candidates: [0, 40000, 50000]
+          model_id: 1
+        points:
+          - point_id: manufacturer
+            name: Manufacturer
+            description: Device manufacturer (Common model Mn)
+            access: READ_ONLY
+            storage_type: STRING_ASCII
+            value_type: { primitive: STRING }
+            mapping:
+              space: HOLDING_REGISTER
+              model_relative_offset: 4
+              length_words: 16
+              string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
+          - point_id: model
+            name: Model
+            description: Device model (Common model Md)
+            access: READ_ONLY
+            storage_type: STRING_ASCII
+            value_type: { primitive: STRING }
+            mapping:
+              space: HOLDING_REGISTER
+              model_relative_offset: 20
+              length_words: 16
+              string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
+          - point_id: serial_number
+            name: Serial Number
+            description: Device serial number (Common model SN)
+            access: READ_ONLY
+            storage_type: STRING_ASCII
+            value_type: { primitive: STRING }
+            mapping:
+              space: HOLDING_REGISTER
+              model_relative_offset: 52
+              length_words: 16
+              string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
+
+      # --- Inverter model (103): measurements with scale-factor registers ---
+      - block_id: inverter
+        name: SunSpec Inverter Model 103
+        space: HOLDING_REGISTER
+        start_offset: 40070
+        length_words: 50
+        discovery:
+          kind: SUNSPEC
+          anchor_candidates: [0, 40000, 50000]
+          model_id: 103
+        points:
+          - point_id: ac_current_sf
+            name: AC Current Scale Factor
+            description: Scale factor for ac_current (value = raw * 10^sf)
+            access: READ_ONLY
+            storage_type: S16
+            value_type: { primitive: INT32 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 5 }
+          - point_id: ac_current
+            name: AC Current
+            description: Total AC current
+            access: READ_ONLY
+            storage_type: U16
+            value_type: { primitive: DECIMAL }
+            unit: A
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 1 }
+            transform: { scale_ref: { point_id: ac_current_sf, mode: POW10 } }
+            measurand: { base_quantity: current }
+            na_values: [{ raw: 65535, meaning: not_implemented }]
+
+          - point_id: ac_voltage_sf
+            name: AC Voltage Scale Factor
+            description: Scale factor for ac_voltage
+            access: READ_ONLY
+            storage_type: S16
+            value_type: { primitive: INT32 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 13 }
+          - point_id: ac_voltage_ln
+            name: AC Voltage L-N
+            description: Line-to-neutral AC voltage
+            access: READ_ONLY
+            storage_type: U16
+            value_type: { primitive: DECIMAL }
+            unit: V
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 12 }
+            transform: { scale_ref: { point_id: ac_voltage_sf, mode: POW10 } }
+            measurand: { base_quantity: voltage, phase_ref: L1_N }
+
+          - point_id: ac_power_sf
+            name: AC Power Scale Factor
+            description: Scale factor for ac_power
+            access: READ_ONLY
+            storage_type: S16
+            value_type: { primitive: INT32 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 15 }
+          - point_id: ac_power
+            name: AC Power
+            description: Total AC real power
+            access: READ_ONLY
+            storage_type: S16
+            value_type: { primitive: DECIMAL }
+            unit: W
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 14 }
+            transform: { scale_ref: { point_id: ac_power_sf, mode: POW10 } }
+            measurand: { base_quantity: active_power, aggregation: TOTAL }
+            na_values: [{ raw: 32768, meaning: not_implemented }]
+
+          - point_id: frequency_sf
+            name: Frequency Scale Factor
+            description: Scale factor for frequency
+            access: READ_ONLY
+            storage_type: S16
+            value_type: { primitive: INT32 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 17 }
+          - point_id: frequency
+            name: AC Frequency
+            description: Grid frequency
+            access: READ_ONLY
+            storage_type: U16
+            value_type: { primitive: DECIMAL }
+            unit: Hz
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 16 }
+            transform: { scale_ref: { point_id: frequency_sf, mode: POW10 } }
+            measurand: { base_quantity: frequency }

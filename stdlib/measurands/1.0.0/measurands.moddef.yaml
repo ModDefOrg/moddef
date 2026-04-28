@@ -1,0 +1,185 @@
+doc_id: moddef.stdlib.measurands
+name: ModDef Core Measurands
+version: 1.0.0
+
+# The core measurand catalog (spec §23). Each entry is keyed by its base
+# quantity; direction / phase_ref / aggregation / location / accumulation are
+# supplied by the referencing point as inline qualifiers (spec §22). Decimal
+# expected types are advisory.
+
+measurands:
+  # --- Electrical power (§23.1) ---
+  - measurand_id: active_power
+    name: Active Power
+    description: Instantaneous real power
+    base_quantity: active_power
+    canonical_unit: W
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: reactive_power
+    name: Reactive Power
+    description: Instantaneous reactive power
+    base_quantity: reactive_power
+    canonical_unit: var
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: apparent_power
+    name: Apparent Power
+    description: Instantaneous apparent power
+    base_quantity: apparent_power
+    canonical_unit: VA
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: power_factor
+    name: Power Factor
+    description: Ratio of real to apparent power (dimensionless)
+    base_quantity: power_factor
+    canonical_unit: "1"
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Electrical energy (§23.2) ---
+  - measurand_id: energy_active
+    name: Active Energy
+    description: Cumulative active energy register
+    base_quantity: energy_active
+    canonical_unit: Wh
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: energy_reactive
+    name: Reactive Energy
+    description: Cumulative reactive energy register
+    base_quantity: energy_reactive
+    canonical_unit: varh
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: energy_apparent
+    name: Apparent Energy
+    description: Cumulative apparent energy register
+    base_quantity: energy_apparent
+    canonical_unit: VAh
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Voltage / current / frequency (§23.3–§23.5) ---
+  - measurand_id: voltage
+    name: Voltage
+    description: RMS voltage; qualify with phase_ref (L1_N, L1_L2, ...)
+    base_quantity: voltage
+    canonical_unit: V
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: current
+    name: Current
+    description: RMS current; qualify with phase_ref / direction
+    base_quantity: current
+    canonical_unit: A
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: frequency
+    name: Frequency
+    description: Grid frequency
+    base_quantity: frequency
+    canonical_unit: Hz
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Battery and storage (§23.6) ---
+  - measurand_id: state_of_charge
+    name: State of Charge
+    description: Battery charge level
+    base_quantity: state_of_charge
+    canonical_unit: "%"
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: state_of_health
+    name: State of Health
+    description: Battery health
+    base_quantity: state_of_health
+    canonical_unit: "%"
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: battery_voltage
+    name: Battery Voltage
+    description: Battery terminal voltage
+    base_quantity: battery_voltage
+    canonical_unit: V
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: battery_current
+    name: Battery Current
+    description: Battery current (sign per direction)
+    base_quantity: battery_current
+    canonical_unit: A
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: battery_power
+    name: Battery Power
+    description: Battery power (sign per direction)
+    base_quantity: battery_power
+    canonical_unit: W
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: charge_limit
+    name: Charge Limit
+    description: Maximum allowed charge power
+    base_quantity: charge_limit
+    canonical_unit: W
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: discharge_limit
+    name: Discharge Limit
+    description: Maximum allowed discharge power
+    base_quantity: discharge_limit
+    canonical_unit: W
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Solar / inverter (§23.7) ---
+  - measurand_id: pv_voltage
+    name: PV Voltage
+    description: PV array / string voltage
+    base_quantity: pv_voltage
+    canonical_unit: V
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: pv_current
+    name: PV Current
+    description: PV array / string current
+    base_quantity: pv_current
+    canonical_unit: A
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: pv_power
+    name: PV Power
+    description: PV array / string power
+    base_quantity: pv_power
+    canonical_unit: W
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: dc_bus_voltage
+    name: DC Bus Voltage
+    description: Internal DC bus voltage
+    base_quantity: dc_bus_voltage
+    canonical_unit: V
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Thermal (§23.8) ---
+  - measurand_id: temperature
+    name: Temperature
+    description: Temperature; qualify with location (INTERNAL, EXTERNAL, ...)
+    base_quantity: temperature
+    canonical_unit: degC
+    expected_value_type: { primitive: DECIMAL }
+  - measurand_id: inverter_temperature
+    name: Inverter Temperature
+    description: Inverter internal temperature
+    base_quantity: inverter_temperature
+    canonical_unit: degC
+    expected_value_type: { primitive: DECIMAL }
+
+  # --- Status and alarms (§23.9) ---
+  - measurand_id: device_status
+    name: Device Status
+    description: Overall device operating status (enum)
+    base_quantity: device_status
+  - measurand_id: alarm_status
+    name: Alarm Status
+    description: Alarm state (enum or flag set)
+    base_quantity: alarm_status
+  - measurand_id: fault_code
+    name: Fault Code
+    description: Vendor fault code (enum or integer)
+    base_quantity: fault_code
+  - measurand_id: warning_code
+    name: Warning Code
+    description: Vendor warning code (enum or integer)
+    base_quantity: warning_code
+  - measurand_id: communication_status
+    name: Communication Status
+    description: Communication link status (enum)
+    base_quantity: communication_status
+  - measurand_id: inverter_status
+    name: Inverter Status
+    description: Inverter operating state (enum)
+    base_quantity: inverter_status

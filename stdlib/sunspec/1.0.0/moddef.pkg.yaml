@@ -1,0 +1,7 @@
+package_id: moddef:stdlib:sunspec
+version: 1.0.0
+files:
+  - sunspec.moddef.yaml
+dependencies:
+  - moddef:stdlib:measurands:1.0.0
+checksum_algorithm: sha256

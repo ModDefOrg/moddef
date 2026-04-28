@@ -239,10 +239,14 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 		}
 	}
 
-	// MDW402: locally-defined enum never referenced.
-	for _, e := range doc.GetEnums() {
-		if !usedEnums[e.GetTypeId()] {
-			add("MDW402", Warning, "enums", fmt.Sprintf("enum %q is defined but never used", e.GetTypeId()))
+	// MDW402: locally-defined enum never referenced. Only meaningful for profile
+	// documents — a pure library package exists precisely to export unused-here
+	// definitions, so skip it when there are no devices.
+	if len(doc.GetDevices()) > 0 {
+		for _, e := range doc.GetEnums() {
+			if !usedEnums[e.GetTypeId()] {
+				add("MDW402", Warning, "enums", fmt.Sprintf("enum %q is defined but never used", e.GetTypeId()))
+			}
 		}
 	}
 
