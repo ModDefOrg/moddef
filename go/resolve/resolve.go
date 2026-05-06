@@ -30,8 +30,12 @@ type Symbols struct {
 	EnumIDs      map[string]bool
 	StructIDs    map[string]bool
 	MeasurandIDs map[string]bool
-	Imports      []string // resolved URIs (for unused-import detection)
-	Findings     []Finding
+	// Catalog maps base_quantity -> canonical_unit from resolved measurand
+	// definitions, so the linter can validate against the imported catalog
+	// (e.g. moddef:stdlib:measurands) rather than a hardcoded mirror.
+	Catalog  map[string]string
+	Imports  []string // resolved URIs (for unused-import detection)
+	Findings []Finding
 }
 
 func newSymbols() *Symbols {
@@ -39,6 +43,7 @@ func newSymbols() *Symbols {
 		EnumIDs:      map[string]bool{},
 		StructIDs:    map[string]bool{},
 		MeasurandIDs: map[string]bool{},
+		Catalog:      map[string]string{},
 	}
 }
 
@@ -178,6 +183,9 @@ func registerSymbols(d *moddefv1.ModDefDocument, alias, uri string, syms *Symbol
 	}
 	for _, m := range d.GetMeasurands() {
 		reg(syms.MeasurandIDs, m.GetMeasurandId())
+		if bq := m.GetBaseQuantity(); bq != "" {
+			syms.Catalog[bq] = m.GetCanonicalUnit()
+		}
 	}
 }
 

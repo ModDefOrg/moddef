@@ -29,7 +29,7 @@ func externalFrom(s *resolve.Symbols) *linter.External {
 	}
 	return &linter.External{
 		EnumIDs: s.EnumIDs, StructIDs: s.StructIDs, MeasurandIDs: s.MeasurandIDs,
-		Imports: s.Imports, Findings: findings,
+		Catalog: s.Catalog, Imports: s.Imports, Findings: findings,
 	}
 }
 

@@ -37,8 +37,12 @@ type External struct {
 	EnumIDs      map[string]bool
 	StructIDs    map[string]bool
 	MeasurandIDs map[string]bool
-	Imports      []string  // resolved import URIs
-	Findings     []Finding // MDE201–MDE204 from resolution
+	// Catalog maps base_quantity -> canonical_unit from resolved measurand
+	// packages. When non-empty it is the source of truth for MDE101/MDE102,
+	// superseding the hardcoded mirror below.
+	Catalog  map[string]string
+	Imports  []string  // resolved import URIs
+	Findings []Finding // MDE201–MDE204 from resolution
 }
 
 // Result is the outcome of linting a document.
@@ -203,10 +207,19 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 						}
 					}
 					if bq := meas.GetBaseQuantity(); bq != "" {
-						if !has(knownBaseQuantities, bq) {
+						useCatalog := ext != nil && len(ext.Catalog) > 0
+						known := has(knownBaseQuantities, bq)
+						if useCatalog {
+							_, known = ext.Catalog[bq]
+						}
+						if !known {
 							add("MDE101", Error, ppath, fmt.Sprintf("unknown measurand base_quantity %q", bq))
 						} else if u := pt.GetUnit(); u != "" {
-							if allowed, ok := unitsByBase[bq]; ok && !contains(allowed, u) {
+							if useCatalog {
+								if canon := ext.Catalog[bq]; canon != "" && !unitsCompatible(u, canon) {
+									add("MDE102", Error, ppath, fmt.Sprintf("unit %q incompatible with measurand %q (canonical %q)", u, bq, canon))
+								}
+							} else if allowed, ok := unitsByBase[bq]; ok && !contains(allowed, u) {
 								add("MDE102", Error, ppath, fmt.Sprintf("unit %q incompatible with measurand %q", u, bq))
 							}
 						}
@@ -364,6 +377,56 @@ var knownUnits = set(
 	"VA", "kVA", "MVA", "Wh", "kWh", "MWh", "varh", "kvarh", "VAh", "kVAh",
 	"Hz", "%", "degC", "K", "Ohm", "uF", "1", "s", "ms", "min", "h",
 )
+
+// unitFamilies groups units that measure the same quantity (SI-prefixed and
+// recognized equivalents). Two units are compatible iff they share a family.
+var unitFamilies = [][]string{
+	{"V", "kV", "mV"},
+	{"A", "mA", "kA"},
+	{"W", "kW", "MW"},
+	{"var", "kvar", "Mvar"},
+	{"VA", "kVA", "MVA"},
+	{"Wh", "kWh", "MWh"},
+	{"varh", "kvarh"},
+	{"VAh", "kVAh"},
+	{"Hz"},
+	{"%"},
+	{"degC", "K"},
+	{"1", ""},
+	{"Ohm"},
+	{"uF"},
+}
+
+var unitFamily = func() map[string]int {
+	m := map[string]int{}
+	for i, fam := range unitFamilies {
+		for _, u := range fam {
+			m[u] = i
+		}
+	}
+	return m
+}()
+
+// unitsCompatible reports whether a point unit is compatible with a canonical
+// unit: same family if both are known, else exact (case-insensitive) equality.
+func unitsCompatible(a, canonical string) bool {
+	fa, oka := unitFamily[a]
+	fb, okb := unitFamily[canonical]
+	if oka && okb {
+		return fa == fb
+	}
+	return strings.EqualFold(a, canonical)
+}
+
+// KnownBaseQuantities returns the linter's built-in base-quantity set (a mirror
+// of stdlib:measurands used when imports are not resolved).
+func KnownBaseQuantities() map[string]bool {
+	out := make(map[string]bool, len(knownBaseQuantities))
+	for k := range knownBaseQuantities {
+		out[k] = true
+	}
+	return out
+}
 
 func set(items ...string) map[string]struct{} {
 	m := make(map[string]struct{}, len(items))

@@ -65,6 +65,33 @@ func TestStdlibSunSpecResolves(t *testing.T) {
 	}
 }
 
+// The linter's hardcoded base-quantity mirror must match the stdlib measurands
+// package, so the two cannot drift apart.
+func TestStdlibCatalogMatchesLinterMirror(t *testing.T) {
+	path := filepath.Join(stdlibDir(t), "measurands", "1.0.0", "measurands.moddef.yaml")
+	doc, _, err := core.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdlibSet := map[string]bool{}
+	for _, m := range doc.GetMeasurands() {
+		if bq := m.GetBaseQuantity(); bq != "" {
+			stdlibSet[bq] = true
+		}
+	}
+	mirror := linter.KnownBaseQuantities()
+	for bq := range stdlibSet {
+		if !mirror[bq] {
+			t.Errorf("stdlib base_quantity %q missing from linter mirror", bq)
+		}
+	}
+	for bq := range mirror {
+		if !stdlibSet[bq] {
+			t.Errorf("linter mirror base_quantity %q missing from stdlib measurands", bq)
+		}
+	}
+}
+
 // End-to-end: decode the SunSpec inverter block, resolving each scale_ref
 // against its scale-factor register (value = raw * 10^sf).
 func TestStdlibSunSpecDecode(t *testing.T) {
