@@ -103,8 +103,8 @@ func TestStdlibSunSpecDecode(t *testing.T) {
 	pts := codec.AllPoints(doc.GetDevices()[0])
 
 	regs := map[string][]uint16{
-		"ac_power_sf": {0xFFFF}, // -1
-		"ac_power":    {2301},   // 2301 * 10^-1 = 230.1
+		"ac_power_sf":  {0xFFFF}, // -1
+		"ac_power":     {2301},   // 2301 * 10^-1 = 230.1
 		"frequency_sf": {0xFFFE}, // -2
 		"frequency":    {5999},   // 5999 * 10^-2 = 59.99
 	}
