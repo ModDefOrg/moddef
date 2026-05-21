@@ -3,10 +3,10 @@
 // reads, decoding raw registers with go/codec and resolving scale_ref /
 // selector_ref automatically.
 //
-// Scope: points with a direct register mapping (INPUT/HOLDING registers, and
-// COIL/DISCRETE bits) in non-discovery blocks. SunSpec discovery blocks and
-// composed mappings decode via go/codec directly but are not yet read through
-// this facade.
+// Scope: points with a register/bit mapping (INPUT/HOLDING registers, and
+// COIL/DISCRETE bits), including SunSpec discovery blocks (the model chain is
+// walked to resolve model-relative offsets). Composed (multi-register) values
+// decode via go/codec directly but are not yet read through this facade.
 package client
 
 import (
@@ -50,12 +50,16 @@ type MeasurandQuery struct {
 
 // Device is a transport-bound view of one device profile.
 type Device struct {
-	profile  *moddefv1.DeviceProfile
-	t        Transport
-	points   map[string]*moddefv1.Point
-	inDiscov map[string]bool // point ids inside discovery blocks
-	order    []*moddefv1.Point
+	profile   *moddefv1.DeviceProfile
+	t         Transport
+	points    map[string]*moddefv1.Point
+	pointBlk  map[string]*moddefv1.RegisterBlock // owning block (for discovery + space)
+	order     []*moddefv1.Point
+	modelBase map[string]uint32 // cached resolved data base per discovery block id
 }
+
+// sunsMarker is "SunS" as two big-endian 16-bit words.
+var sunsMarker = [2]uint16{0x5375, 0x6E53}
 
 // New binds a transport to the named device profile in doc (or the only one).
 func New(doc *moddefv1.ModDefDocument, deviceID string, t Transport) (*Device, error) {
@@ -69,15 +73,14 @@ func New(doc *moddefv1.ModDefDocument, deviceID string, t Transport) (*Device, e
 	if prof == nil {
 		return nil, fmt.Errorf("device profile %q not found", deviceID)
 	}
-	dev := &Device{profile: prof, t: t, points: map[string]*moddefv1.Point{}, inDiscov: map[string]bool{}}
+	dev := &Device{profile: prof, t: t,
+		points: map[string]*moddefv1.Point{}, pointBlk: map[string]*moddefv1.RegisterBlock{},
+		modelBase: map[string]uint32{}}
 	for _, b := range prof.GetBlocks() {
-		discov := b.GetDiscovery() != nil
 		for _, p := range b.GetPoints() {
 			dev.points[p.GetPointId()] = p
+			dev.pointBlk[p.GetPointId()] = b
 			dev.order = append(dev.order, p)
-			if discov {
-				dev.inDiscov[p.GetPointId()] = true
-			}
 		}
 	}
 	return dev, nil
@@ -176,16 +179,33 @@ func (d *Device) refContext(ctx context.Context, p *moddefv1.Point) (*codec.Cont
 }
 
 func (d *Device) readRegisters(ctx context.Context, p *moddefv1.Point) ([]uint16, error) {
-	if d.inDiscov[p.GetPointId()] || p.GetStorageType() == moddefv1.StorageType_COMPOSED {
+	if p.GetStorageType() == moddefv1.StorageType_COMPOSED {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedMapping, p.GetPointId())
 	}
 	m := p.GetMapping()
 	if m == nil {
 		return nil, fmt.Errorf("point %s has no mapping", p.GetPointId())
 	}
-	off := uint16(m.GetOffset())
+	blk := d.pointBlk[p.GetPointId()]
+	space := m.GetSpace()
+	if space == moddefv1.AddressSpace_ADDRESS_SPACE_UNSPECIFIED && blk != nil {
+		space = blk.GetSpace()
+	}
 	n := uint16(pointWords(p))
-	switch m.GetSpace() {
+
+	off := uint16(m.GetOffset())
+	if blk != nil && blk.GetDiscovery() != nil {
+		base, err := d.resolveModelBase(ctx, blk)
+		if err != nil {
+			return nil, err
+		}
+		off = uint16(base + m.GetModelRelativeOffset())
+	}
+	return d.readSpace(ctx, space, off, n)
+}
+
+func (d *Device) readSpace(ctx context.Context, space moddefv1.AddressSpace, off, n uint16) ([]uint16, error) {
+	switch space {
 	case moddefv1.AddressSpace_HOLDING_REGISTER:
 		return d.t.ReadHolding(ctx, off, n)
 	case moddefv1.AddressSpace_INPUT_REGISTER:
@@ -197,8 +217,63 @@ func (d *Device) readRegisters(ctx context.Context, p *moddefv1.Point) ([]uint16
 		bits, err := d.t.ReadDiscrete(ctx, off, 1)
 		return bitsToWord(bits), err
 	default:
-		return nil, fmt.Errorf("point %s has unspecified address space", p.GetPointId())
+		return nil, fmt.Errorf("unspecified address space")
 	}
+}
+
+// resolveModelBase probes the discovery anchors for the SunS marker, walks the
+// (model_id, length) chain to the target model, and returns the register offset
+// of that model's data (after its 2-word id+length header). Cached per block.
+func (d *Device) resolveModelBase(ctx context.Context, blk *moddefv1.RegisterBlock) (uint32, error) {
+	if b, ok := d.modelBase[blk.GetBlockId()]; ok {
+		return b, nil
+	}
+	disc := blk.GetDiscovery()
+	if disc.GetKind() != moddefv1.DiscoveryKind_SUNSPEC {
+		return 0, fmt.Errorf("%w: unsupported discovery kind", ErrUnsupportedMapping)
+	}
+	space := blk.GetSpace()
+	candidates := disc.GetAnchorCandidates()
+	if len(candidates) == 0 {
+		candidates = []uint32{40000, 50000, 0}
+	}
+
+	var anchor uint32
+	found := false
+	for _, c := range candidates {
+		hdr, err := d.readSpace(ctx, space, uint16(c), 2)
+		if err != nil || len(hdr) < 2 {
+			continue
+		}
+		if hdr[0] == sunsMarker[0] && hdr[1] == sunsMarker[1] {
+			anchor = c
+			found = true
+			break
+		}
+	}
+	if !found {
+		return 0, fmt.Errorf("%w: SunS marker not found at %v", ErrUnsupportedMapping, candidates)
+	}
+
+	// Walk model headers starting just after the marker.
+	off := anchor + 2
+	for i := 0; i < 256; i++ {
+		hdr, err := d.readSpace(ctx, space, uint16(off), 2)
+		if err != nil {
+			return 0, err
+		}
+		id, length := uint32(hdr[0]), uint32(hdr[1])
+		if id == 0xFFFF {
+			break
+		}
+		if id == disc.GetModelId() {
+			base := off + 2
+			d.modelBase[blk.GetBlockId()] = base
+			return base, nil
+		}
+		off += 2 + length
+	}
+	return 0, fmt.Errorf("%w: SunSpec model %d not found", ErrUnsupportedMapping, disc.GetModelId())
 }
 
 // pointWords is the register count to read for p.

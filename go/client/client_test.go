@@ -19,9 +19,11 @@ type mock struct {
 	wroteHolding    map[uint16][]uint16
 }
 
-func newMock() *mock {
-	return &mock{holding: make([]uint16, 256), input: make([]uint16, 256),
-		coils: make([]bool, 256), discrete: make([]bool, 256), wroteHolding: map[uint16][]uint16{}}
+func newMock() *mock { return newMockSize(256) }
+
+func newMockSize(n int) *mock {
+	return &mock{holding: make([]uint16, n), input: make([]uint16, n),
+		coils: make([]bool, n), discrete: make([]bool, n), wroteHolding: map[uint16][]uint16{}}
 }
 func (m *mock) ReadHolding(_ context.Context, off, n uint16) ([]uint16, error) {
 	return m.holding[off : off+n], nil
@@ -129,4 +131,55 @@ func TestFacadeResolvesScaleRef(t *testing.T) {
 
 func prim(t moddefv1.PrimitiveType) *moddefv1.ValueType {
 	return &moddefv1.ValueType{Kind: &moddefv1.ValueType_Primitive{Primitive: t}}
+}
+
+func stdlibDir(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.Abs(filepath.Join("..", "..", "stdlib"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// End-to-end SunSpec: the facade probes the SunS marker, walks the model chain
+// to model 103, and reads its points (with scale factors) over the transport.
+func TestSunSpecDiscoveryFacade(t *testing.T) {
+	doc, _, err := core.Load(filepath.Join(stdlibDir(t), "sunspec", "1.0.0", "sunspec.moddef.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newMockSize(41000)
+	m.holding[40000], m.holding[40001] = 0x5375, 0x6E53   // "SunS"
+	m.holding[40002], m.holding[40003] = 1, 4             // model 1, len 4
+	m.holding[40008], m.holding[40009] = 103, 50          // model 103, len 50
+	base := uint16(40010)                                 // model 103 data base
+	m.holding[base+1], m.holding[base+5] = 150, 0xFFFE    // ac_current 1.50 A (sf -2)
+	m.holding[base+12], m.holding[base+13] = 2300, 0xFFFF // ac_voltage_ln 230.0 V (sf -1)
+	m.holding[base+14], m.holding[base+15] = 2301, 0xFFFF // ac_power 230.1 W (sf -1)
+	m.holding[base+16], m.holding[base+17] = 5999, 0xFFFE // frequency 59.99 Hz (sf -2)
+	m.holding[40060] = 0xFFFF                             // end of model chain
+
+	dev, err := New(doc, "sunspec-inverter", m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	want := map[string]*big.Rat{
+		"active_power": big.NewRat(2301, 10),
+		"frequency":    big.NewRat(5999, 100),
+	}
+	for bq, w := range want {
+		got, err := dev.ReadMeasurand(ctx, MeasurandQuery{BaseQuantity: bq})
+		if err != nil {
+			t.Fatalf("%s: %v", bq, err)
+		}
+		if got.(*big.Rat).Cmp(w) != 0 {
+			t.Errorf("%s = %v, want %s", bq, got, w.RatString())
+		}
+	}
+	v, err := dev.ReadMeasurand(ctx, MeasurandQuery{BaseQuantity: "voltage", PhaseRef: moddefv1.PhaseRef_L1_N})
+	if err != nil || v.(*big.Rat).Cmp(big.NewRat(2300, 10)) != 0 {
+		t.Errorf("voltage = %v err=%v, want 230", v, err)
+	}
 }
