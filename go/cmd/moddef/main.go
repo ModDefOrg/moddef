@@ -14,6 +14,7 @@ import (
 
 	"github.com/ModDefOrg/moddef/go/core"
 	"github.com/ModDefOrg/moddef/go/gen/goclient"
+	"github.com/ModDefOrg/moddef/go/gen/pyclient"
 	"github.com/ModDefOrg/moddef/go/linter"
 	"github.com/ModDefOrg/moddef/go/pkg"
 	"github.com/ModDefOrg/moddef/go/resolve"
@@ -184,8 +185,8 @@ func cmdFmt(args []string) int {
 
 func cmdGen(args []string) int {
 	fs := flag.NewFlagSet("gen", flag.ContinueOnError)
-	lang := fs.String("lang", "go", "target language (go)")
-	pkg := fs.String("package", "moddefclient", "generated package name")
+	lang := fs.String("lang", "go", "target language (go|python)")
+	pkg := fs.String("package", "moddefclient", "generated package/module name")
 	input := fs.String("input", "", "input .moddef document")
 	out := fs.String("out", "", "output file (default: stdout)")
 	if err := fs.Parse(args); err != nil {
@@ -195,16 +196,21 @@ func cmdGen(args []string) int {
 		fmt.Fprintln(os.Stderr, "gen: --input is required")
 		return 2
 	}
-	if *lang != "go" {
-		fmt.Fprintf(os.Stderr, "gen: unsupported --lang %q (only 'go' so far)\n", *lang)
-		return 2
-	}
 	doc, _, err := core.Load(*input)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
 		return 2
 	}
-	src, err := goclient.Generate(doc, *pkg)
+	var src []byte
+	switch *lang {
+	case "go":
+		src, err = goclient.Generate(doc, *pkg)
+	case "python", "py":
+		src, err = pyclient.Generate(doc, *pkg)
+	default:
+		fmt.Fprintf(os.Stderr, "gen: unsupported --lang %q (go|python)\n", *lang)
+		return 2
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gen: %v\n", err)
 		return 4 // §29.2 generation error
