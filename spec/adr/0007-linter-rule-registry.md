@@ -9,7 +9,7 @@ Rule identifiers are scattered through the spec: `MDW001` (§9.3),
 `MDE101`–`MDE103` and `MDW104` (§25), and prose-only rule lists in §28 and §30
 with no IDs. Fixtures (P0.3) need one stable ID per rule so the invalid-document
 corpus can assert *which* rule fired, and `.moddeflintrc.yaml` (§30.3) keys
-severities by ID.
+severities by that ID.
 
 ## Decision
 

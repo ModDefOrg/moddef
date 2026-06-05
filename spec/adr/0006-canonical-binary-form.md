@@ -7,8 +7,8 @@
 
 §4.1 defines `.moddef` as "Protobuf binary encoding of `ModDefDocument`", §4.4
 requires lossless round-trips, and `Import.checksum_sha256` requires a
-*reproducible* hash. Default protobuf serialization is **not** canonical:
-field emission order, default-value emission, and map iteration order can vary
+*reproducible* hash. Default protobuf serialization is **not** canonical.
+Field emission order, default-value emission, and map iteration order can vary
 across libraries and runs, so the same document could hash differently.
 
 ## Decision
@@ -27,7 +27,7 @@ The hash basis for `.moddef` and for `Import.checksum_sha256`/`moddef.lock`
 integrity is `sha256` over these canonical bytes.
 
 A wrapper header (magic bytes, schema version, optional compression/signature)
-is reserved for a future revision per §4.1; the first stable release ships
+is reserved for a future revision per §4.1. The first stable release ships
 uncompressed canonical protobuf to keep embedded readers simple.
 
 ## Consequences

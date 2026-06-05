@@ -33,9 +33,9 @@ marshaller in `go/core` (`canonicalTree` + `canonicalJSON`):
   integers always render as YAML integers regardless of magnitude.
 
 `core.Marshal`, `moddef fmt`, `moddef convert`, and the golden fixtures all use
-this one marshaller, so the three encodings are byte-stably reconcilable. The
-2^53 rule keeps documents human-friendly (numbers, not quoted strings) while
-staying lossless for the rare large value (e.g. a 10^18 denominator).
+this one marshaller, so the three encodings reconcile byte-for-byte. The 2^53
+rule keeps documents readable (numbers, not quoted strings) while staying
+lossless for the rare large value, such as a 10^18 denominator.
 
 ## Consequences
 

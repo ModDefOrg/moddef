@@ -8,10 +8,10 @@
 
 Spec §27 contains a Protobuf draft, but it is incomplete relative to the §8–§18
 prose (no string encoding, write semantics, composed `kind`, function-code
-constraints, block overlay flag, `firmware_versions`). We need one authoritative
-machine schema that every encoding (`.moddef`, `.moddef.json`, `.moddef.yaml`),
-the JSON Schema, the fixtures, and all generated clients derive from. We also
-need to fix the on-the-wire shape of the `ValueType` `oneof`.
+constraints, block overlay flag, `firmware_versions`). We need one machine schema
+that every encoding (`.moddef`, `.moddef.json`, `.moddef.yaml`), the JSON Schema,
+the fixtures, and all generated clients derive from. We also need to pin down the
+on-the-wire shape of the `ValueType` `oneof`.
 
 ## Decision
 
@@ -26,8 +26,8 @@ need to fix the on-the-wire shape of the `ValueType` `oneof`.
 
 ## Consequences
 
-- Adding prose features means editing proto first, then regenerating
-  schema/stubs — no hand-written drift.
+- Adding prose features means editing the proto first, then regenerating
+  schema/stubs, so nothing drifts by hand.
 - JSON ↔ proto is lossless with no oneof special-casing.
 - Field numbers are "draft until v1.0" (ADR notes in each `.proto`); the
   `buf breaking` gate protects compatibility within a release line.

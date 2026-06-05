@@ -10,8 +10,8 @@ Spec examples render enum constants as bare `UPPER_SNAKE` strings
 inconsistently: some bare (`IMPORT`, `INSTANTANEOUS`), some prefixed
 (`DIRECTION_NONE`, `ACCUMULATION_INSTANTANEOUS`, every `*_UNSPECIFIED`).
 `buf`'s default `ENUM_VALUE_PREFIX` rule requires *all* values to carry the
-enum-type prefix, which would force ugly wire strings
-(`PRIMITIVE_TYPE_DECIMAL`) and break the spec's published examples and any
+enum-type prefix. That would force awkward wire strings like
+`PRIMITIVE_TYPE_DECIMAL` and break both the spec's published examples and any
 hand-written YAML.
 
 ## Decision

@@ -7,8 +7,9 @@
 
 §9 requires multi-word values to define byte and word order. §9.3 and §28.3 say
 that *omitting* them is a **warning**, not an error (`MDW001`). The spec does
-not state which default applies when they are omitted, which would let
-implementations decode the same file differently — a silent interop hazard.
+not say which default applies when they are omitted, which leaves room for
+implementations to decode the same file differently. That is a silent interop
+hazard.
 
 ## Decision
 

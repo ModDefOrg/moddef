@@ -22,8 +22,9 @@ three encodings.
 
 ## Consequences
 
-- Spec-faithful and unambiguous; identical structure in YAML/JSON/binary.
+- Matches the spec and leaves no ambiguity; the structure is identical in
+  YAML/JSON/binary.
 - `Transform.scale` and `Transform.offset` are `Rational` messages in the proto;
   the JSON Schema models them as objects with integer `numerator`/`denominator`.
-- If shorthand is added later it is additive (reader-only) and does not change
-  canonical output, so it is not a breaking change.
+- If shorthand is added later it is reader-only and does not change canonical
+  output, so it is not a breaking change.

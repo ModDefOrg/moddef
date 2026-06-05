@@ -7,15 +7,15 @@ Canonical schema: Protobuf\
 Primary domain: Modbus register map and semantic device model
 description
 
-> **v0.4 (2026-06-04)** adds the encoding constructs found missing when ModDef
-> v0.3 was validated against 136 real device Modbus specifications (energy
-> meters, solar inverters, BESS, EV chargers, HVAC heat pumps). New: dynamic
-> (register-referenced) scale factors, unavailable/sentinel values,
-> dynamic/discovered (SunSpec model-chain) addressing, conditional point
-> presence, register-field structs, flag sets, date/time values, repeating
-> arrays with stride, extended storage widths, and distinct write encodings.
-> See [§37 Revision History](#37-revision-history) for the full changelog and
-> rationale (`research/MODDEF-GAP-ANALYSIS.md`).
+> **v0.4 (2026-06-04)** adds the encoding constructs that v0.3 turned out to be
+> missing once it was checked against 136 real device Modbus specifications
+> (energy meters, solar inverters, BESS, EV chargers, HVAC heat pumps). The new
+> constructs are register-referenced scale factors, unavailable/sentinel values,
+> discovered (SunSpec model-chain) addressing, conditional point presence,
+> register-field structs, flag sets, date/time values, repeating arrays with a
+> stride, a few extra storage widths, and distinct write encodings. See
+> [§37 Revision History](#37-revision-history) for the full list and the reasons
+> behind it (`research/MODDEF-GAP-ANALYSIS.md`).
 
 ## 1. Overview
 

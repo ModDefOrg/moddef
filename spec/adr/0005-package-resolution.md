@@ -41,6 +41,6 @@ reproducible builds.
 
 ## Consequences
 
-- Reproducible builds via the lockfile + canonical-binary hashing.
-- Easy to host an official registry as static files; vendors can self-host.
-- Aligns with `Import.checksum_sha256` already in the proto.
+- Reproducible builds via the lockfile plus canonical-binary hashing.
+- The official registry can be hosted as static files, and vendors can self-host.
+- Lines up with `Import.checksum_sha256`, which is already in the proto.
