@@ -20,6 +20,17 @@ import (
 	"github.com/ModDefOrg/moddef/go/resolve"
 )
 
+// packageRoots returns the directories searched for package-URI imports. It is
+// configurable via MODDEF_PACKAGE_ROOTS (os path-list separated) so a consumer
+// repo (e.g. the device registry) can resolve moddef:stdlib:* against a checked
+// out stdlib; it defaults to "stdlib" relative to the working directory.
+func packageRoots() []string {
+	if v := os.Getenv("MODDEF_PACKAGE_ROOTS"); v != "" {
+		return filepath.SplitList(v)
+	}
+	return []string{"stdlib"}
+}
+
 // externalFrom adapts resolution output to the linter's External symbol set.
 func externalFrom(s *resolve.Symbols) *linter.External {
 	findings := make([]linter.Finding, 0, len(s.Findings))
@@ -102,7 +113,7 @@ func cmdLint(args []string) int {
 		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
 		return 2 // §29.2 parse error
 	}
-	syms := resolve.Resolve(doc, args[0], &resolve.FSLoader{PackageRoots: []string{"stdlib"}})
+	syms := resolve.Resolve(doc, args[0], &resolve.FSLoader{PackageRoots: packageRoots()})
 	res := linter.Lint(doc, externalFrom(syms))
 	for _, f := range res.Findings {
 		fmt.Println(f)
@@ -265,7 +276,7 @@ func cmdLock(args []string) int {
 		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
 		return 2
 	}
-	loader := &resolve.FSLoader{PackageRoots: []string{"stdlib"}}
+	loader := &resolve.FSLoader{PackageRoots: packageRoots()}
 	lock, err := pkg.BuildLock(doc, args[0], loader)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lock: %v\n", err)
