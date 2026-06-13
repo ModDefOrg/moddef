@@ -159,8 +159,11 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 						}
 						// MDW301: a point offset that looks like an unconverted
 						// 1-based Modicon address (3xxxx/4xxxx) rather than a
-						// 0-based offset.
-						if lo >= 30001 {
+						// 0-based offset. Only flag it when the block itself is
+						// based below that range — devices with native high
+						// addressing (e.g. ABB's 0x8xxx holding offsets) declare
+						// a high block start_offset and are not a mistake.
+						if lo >= 30001 && blk.GetStartOffset() < 30001 {
 							add("MDW301", Warning, ppath, fmt.Sprintf("offset %d looks like a 1-based Modicon address, not a 0-based offset", lo))
 						}
 					}
