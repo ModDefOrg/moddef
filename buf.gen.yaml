@@ -15,15 +15,22 @@ plugins:
   - remote: buf.build/protocolbuffers/pyi
     out: gen/python
 
-  # TypeScript / JavaScript (protobuf-es)
+  # TypeScript / JavaScript (protobuf-es). import_extension=js keeps the
+  # output valid under Node ESM / TS NodeNext resolution (moddef-ts vendors
+  # these files verbatim).
   - remote: buf.build/bufbuild/es
     out: gen/ts
-    opt: target=ts
+    opt: target=ts,import_extension=js
 
   # C++
   - remote: buf.build/protocolbuffers/cpp
     out: gen/cpp
 
-  # Rust (prost)
+  # Rust (prost). btree_map keeps the output no_std-compatible and the binary
+  # encoding deterministic (moddef-rs consumes these types).
   - remote: buf.build/community/neoeinstein-prost
+    out: gen/rust
+    opt: btree_map=.
+  # Rust protojson serde impls (pbjson) pairing with the prost output above.
+  - remote: buf.build/community/neoeinstein-prost-serde
     out: gen/rust
