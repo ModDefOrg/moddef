@@ -9,10 +9,11 @@ plugins:
     out: go/genpb
     opt: paths=source_relative
 
-  # Python (+ type stubs)
-  - remote: buf.build/protocolbuffers/python
+  # Python (+ type stubs). Pinned: moddef-py vendors these files and
+  # drift-checks them in CI, so the plugin versions must not float.
+  - remote: buf.build/protocolbuffers/python:v35.1
     out: gen/python
-  - remote: buf.build/protocolbuffers/pyi
+  - remote: buf.build/protocolbuffers/pyi:v35.1
     out: gen/python
 
   # TypeScript / JavaScript (protobuf-es). import_extension=js keeps the
