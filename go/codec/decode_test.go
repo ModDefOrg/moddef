@@ -200,3 +200,45 @@ func TestDecodeString(t *testing.T) {
 		t.Errorf("got %q want AB", got)
 	}
 }
+
+func TestDecodeSelectorRefCases(t *testing.T) {
+	// §10.5: an energy register whose scale is selected by a format register
+	// (e.g. Eaton IQ decade multiplier). Case 0 -> Wh/1000, case 1 -> Wh.
+	p := &moddefv1.Point{
+		PointId:     "energy",
+		StorageType: moddefv1.StorageType_U32,
+		ValueType:   prim(moddefv1.PrimitiveType_DECIMAL),
+		Mapping:     &moddefv1.Mapping{LengthWords: 2},
+		SelectorRef: &moddefv1.SelectorRef{
+			PointId: "fmt",
+			Cases: map[int64]*moddefv1.SelectorCase{
+				0: {Scale: &moddefv1.Rational{Numerator: 1, Denominator: 1000}, Unit: "kWh"},
+				1: {Scale: &moddefv1.Rational{Numerator: 1, Denominator: 1}, Unit: "kWh"},
+			},
+		},
+	}
+	ctx := &Context{Refs: map[string]int64{"fmt": 0}}
+	got, err := DecodePoint(p, []uint16{0, 5000}, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(5, 1)) != 0 {
+		t.Errorf("case 0: got %s, want 5", r.RatString())
+	}
+	ctx.Refs["fmt"] = 1
+	got, err = DecodePoint(p, []uint16{0, 5000}, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(5000, 1)) != 0 {
+		t.Errorf("case 1: got %s, want 5000", r.RatString())
+	}
+	// Unresolved selector or unmatched case falls back to the point transform.
+	got, err = DecodePoint(p, []uint16{0, 5000}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(5000, 1)) != 0 {
+		t.Errorf("fallback: got %s, want raw 5000", r.RatString())
+	}
+}

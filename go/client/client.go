@@ -223,7 +223,8 @@ func (d *Device) readSpace(ctx context.Context, space moddefv1.AddressSpace, off
 
 // resolveModelBase probes the discovery anchors for the SunS marker, walks the
 // (model_id, length) chain to the target model, and returns the register offset
-// of that model's data (after its 2-word id+length header). Cached per block.
+// of that model's ID register (model_relative_offset 0, spec §7.3). Cached per
+// block.
 func (d *Device) resolveModelBase(ctx context.Context, blk *moddefv1.RegisterBlock) (uint32, error) {
 	if b, ok := d.modelBase[blk.GetBlockId()]; ok {
 		return b, nil
@@ -267,9 +268,10 @@ func (d *Device) resolveModelBase(ctx context.Context, blk *moddefv1.RegisterBlo
 			break
 		}
 		if id == disc.GetModelId() {
-			base := off + 2
-			d.modelBase[blk.GetBlockId()] = base
-			return base, nil
+			// Spec §7.3: model_relative_offset is measured from the model's ID
+			// register (offset 0 = model id, 1 = length, data begins at 2).
+			d.modelBase[blk.GetBlockId()] = off
+			return off, nil
 		}
 		off += 2 + length
 	}

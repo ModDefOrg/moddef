@@ -340,6 +340,10 @@ Rules:
 -   When `discovery.kind` is `SUNSPEC`, point offsets are interpreted as
     `model_relative_offset` within the resolved model; the absolute address is
     computed by the codec after the model chain is walked.
+-   `model_relative_offset` is measured from the model's **ID register**:
+    offset 0 is the model id, offset 1 the model length, and data begins at
+    offset 2. This matches the canonical SunSpec model tables (e.g. model 103
+    `W` at offset 14, as in the example above).
 -   `anchor_candidates` lists the register addresses to probe for the `SunS`
     marker (commonly 0, 40000, or 50000).
 -   A block with no `discovery` uses absolute offsets as before (default).

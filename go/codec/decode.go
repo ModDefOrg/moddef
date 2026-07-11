@@ -138,6 +138,23 @@ func applyScale(rawInt int64, signed bool, rawU uint64, p *moddefv1.Point, ctx *
 		r.SetInt(new(big.Int).SetUint64(rawU))
 	}
 
+	// §10.5: value/scale/unit selected by another register. When the selector
+	// value is resolved and a case matches, the case's scale/offset replaces
+	// the point's own transform.
+	if sel := p.GetSelectorRef(); sel != nil {
+		if key, ok := ctx.ref(sel.GetPointId()); ok {
+			if c, ok := sel.GetCases()[key]; ok {
+				if sc := c.GetScale(); sc != nil && sc.GetDenominator() != 0 {
+					r.Mul(r, big.NewRat(sc.GetNumerator(), sc.GetDenominator()))
+				}
+				if o := c.GetOffset(); o != nil && o.GetDenominator() != 0 {
+					r.Add(r, big.NewRat(o.GetNumerator(), o.GetDenominator()))
+				}
+				return r, nil
+			}
+		}
+	}
+
 	t := p.GetTransform()
 	if t == nil {
 		return r, nil

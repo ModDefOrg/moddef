@@ -35,7 +35,7 @@ devices:
             value_type: { primitive: STRING }
             mapping:
               space: HOLDING_REGISTER
-              model_relative_offset: 4
+              model_relative_offset: 2
               length_words: 16
               string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
           - point_id: model
@@ -46,7 +46,7 @@ devices:
             value_type: { primitive: STRING }
             mapping:
               space: HOLDING_REGISTER
-              model_relative_offset: 20
+              model_relative_offset: 18
               length_words: 16
               string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
           - point_id: serial_number
@@ -57,7 +57,7 @@ devices:
             value_type: { primitive: STRING }
             mapping:
               space: HOLDING_REGISTER
-              model_relative_offset: 52
+              model_relative_offset: 50
               length_words: 16
               string_encoding: { charset: ASCII, padding: PADDING_NULL, termination: NULL_TERMINATED }
 
@@ -78,7 +78,7 @@ devices:
             access: READ_ONLY
             storage_type: S16
             value_type: { primitive: INT32 }
-            mapping: { space: HOLDING_REGISTER, model_relative_offset: 5 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 6 }
           - point_id: ac_current
             name: AC Current
             description: Total AC current
@@ -86,7 +86,7 @@ devices:
             storage_type: U16
             value_type: { primitive: DECIMAL }
             unit: A
-            mapping: { space: HOLDING_REGISTER, model_relative_offset: 1 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 2 }
             transform: { scale_ref: { point_id: ac_current_sf, mode: POW10 } }
             measurand: { base_quantity: current }
             na_values: [{ raw: 65535, meaning: not_implemented }]
@@ -105,7 +105,7 @@ devices:
             storage_type: U16
             value_type: { primitive: DECIMAL }
             unit: V
-            mapping: { space: HOLDING_REGISTER, model_relative_offset: 12 }
+            mapping: { space: HOLDING_REGISTER, model_relative_offset: 10 }
             transform: { scale_ref: { point_id: ac_voltage_sf, mode: POW10 } }
             measurand: { base_quantity: voltage, phase_ref: L1_N }
 

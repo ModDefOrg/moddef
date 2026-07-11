@@ -153,11 +153,11 @@ func TestSunSpecDiscoveryFacade(t *testing.T) {
 	m.holding[40000], m.holding[40001] = 0x5375, 0x6E53   // "SunS"
 	m.holding[40002], m.holding[40003] = 1, 4             // model 1, len 4
 	m.holding[40008], m.holding[40009] = 103, 50          // model 103, len 50
-	base := uint16(40010)                                 // model 103 data base
-	m.holding[base+1], m.holding[base+5] = 150, 0xFFFE    // ac_current 1.50 A (sf -2)
-	m.holding[base+12], m.holding[base+13] = 2300, 0xFFFF // ac_voltage_ln 230.0 V (sf -1)
-	m.holding[base+14], m.holding[base+15] = 2301, 0xFFFF // ac_power 230.1 W (sf -1)
-	m.holding[base+16], m.holding[base+17] = 5999, 0xFFFE // frequency 59.99 Hz (sf -2)
+	base := uint16(40008)                                 // model 103 ID register (offset 0)
+	m.holding[base+2], m.holding[base+6] = 150, 0xFFFE    // A=1.50 A (A_SF=-2, canonical 2/6)
+	m.holding[base+10], m.holding[base+13] = 2300, 0xFFFF // PhVphA=230.0 V (V_SF=-1, canonical 10/13)
+	m.holding[base+14], m.holding[base+15] = 2301, 0xFFFF // W=230.1 W (W_SF=-1, canonical 14/15)
+	m.holding[base+16], m.holding[base+17] = 5999, 0xFFFE // Hz=59.99 Hz (Hz_SF=-2, canonical 16/17)
 	m.holding[40060] = 0xFFFF                             // end of model chain
 
 	dev, err := New(doc, "sunspec-inverter", m)
