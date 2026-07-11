@@ -5,8 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   buf:
+    # Fork PRs don't run CI: PRs from outside the org must be pulled
+    # into a repo branch by a maintainer first (supply-chain guard).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +25,9 @@ jobs:
         run: buf generate
 
   go-and-schema:
+    # Fork PRs don't run CI: PRs from outside the org must be pulled
+    # into a repo branch by a maintainer first (supply-chain guard).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
