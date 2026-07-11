@@ -17,8 +17,9 @@ plugins:
 
   # TypeScript / JavaScript (protobuf-es). import_extension=js keeps the
   # output valid under Node ESM / TS NodeNext resolution (moddef-ts vendors
-  # these files verbatim).
-  - remote: buf.build/bufbuild/es
+  # these files verbatim). Pinned: moddef-ts drift-checks the vendored copy
+  # in CI, so this plugin version must not float.
+  - remote: buf.build/bufbuild/es:v2.12.1
     out: gen/ts
     opt: target=ts,import_extension=js
 
