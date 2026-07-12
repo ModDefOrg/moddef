@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command moddef-jsonschema derives schema/moddef.schema.json from a Protobuf
 // FileDescriptorSet (produced by `buf build -o <set>`).
 //

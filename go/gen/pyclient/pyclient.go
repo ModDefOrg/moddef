@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pyclient generates a standalone Python catalog from a ModDef document
 // (spec §31): IntEnum classes plus a POINTS dict carrying each point's mapping
 // and measurand metadata. The output has no runtime dependency on ModDef.

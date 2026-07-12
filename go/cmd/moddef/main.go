@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command moddef is the ModDef CLI. Implemented subcommands (spec §29.1):
 // convert, lint, inspect, build. (fmt, pack, gen land in later phases.)
 //

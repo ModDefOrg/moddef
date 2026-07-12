@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package resolve resolves ModDef imports (spec §19) into a symbol table the
 // linter uses to check cross-document references. It handles local-path and
 // package-URI imports, alias namespacing, cycle detection, checksum

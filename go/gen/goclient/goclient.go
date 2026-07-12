@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package goclient generates a standalone Go catalog from a ModDef document
 // (spec §31 / §32.1 "Core Model"): typed enums plus a Points registry carrying
 // each point's mapping and measurand metadata. The output has no dependency on

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package codec decodes raw Modbus register data into typed values according
 // to a ModDef Point (spec §10 transform pipeline). It implements the v0.4
 // decode surface that the gap analysis identified as essential: byte/word

@@ -1,0 +1,16 @@
+ModDef
+Copyright 2026 The ModDef Authors
+
+This product includes software developed at ModDef (https://moddef.org).
+
+SunSpec Alliance Model Definitions
+The SunSpec register model identifiers and field names referenced in
+stdlib/sunspec/ are derived from the SunSpec Alliance public model
+specifications (https://sunspec.org). This is an independent ModDef
+mapping and is not endorsed by or affiliated with the SunSpec Alliance.
+
+Open Charge Alliance OCPP Measurand Names
+The measurand identifier strings in stdlib/ocpp-aliases/ reference names
+defined in the OCPP specification by the Open Charge Alliance
+(https://openchargealliance.org). This is an independent ModDef mapping
+and is not endorsed by or affiliated with the Open Charge Alliance.

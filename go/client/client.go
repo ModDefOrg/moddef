@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package client is the runtime device facade (spec §32): it wraps a Modbus
 // Transport and a ModDef device profile to provide point- and measurand-based
 // reads, decoding raw registers with go/codec and resolving scale_ref /

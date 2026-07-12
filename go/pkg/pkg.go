@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pkg builds reusable ModDef packages (spec §19.4 / §29.1.5 pack) and
 // reads/writes the dependency lockfile (moddef.lock, ADR-0005). Integrity is
 // the sha256 of a document's canonical binary form.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package linter validates a ModDef document against the rule registry
 // (spec/clarifications.md §7). Local rules run on the document alone; rules
 // that depend on resolved imports run when an *External symbol set is supplied

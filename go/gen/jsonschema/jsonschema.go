@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jsonschema derives a JSON Schema (draft 2020-12) from the ModDef
 // Protobuf descriptor set, honoring the ModDef v0.4 encoding conventions:
 //

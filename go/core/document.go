@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package core loads and serializes ModDef documents across the three
 // equivalent encodings (.moddef.yaml, .moddef.json, .moddef) defined in spec
 // §4. ModDef's JSON convention (snake_case keys, bare enum names, tagged

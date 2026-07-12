@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package conformance runs the language-agnostic fixture contract
 // (fixtures/manifest.yaml) against the Go implementation: golden round-trips +
 // clean lint, and invalid fixtures failing exactly as declared.

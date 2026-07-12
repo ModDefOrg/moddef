@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command moddef-fixturegen builds the binary leg of a golden fixture triple.
 //
 // It reads a canonical .moddef.json, parses it into the moddef.v1 message via
