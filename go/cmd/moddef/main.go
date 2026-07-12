@@ -45,7 +45,7 @@ func externalFrom(s *resolve.Symbols) *linter.External {
 	}
 }
 
-const usage = `moddef — ModDef tooling
+const usage = `moddef: ModDef tooling
 
 usage:
   moddef convert <in> <out>     convert between .moddef.yaml/.json/.moddef

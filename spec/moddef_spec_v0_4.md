@@ -311,7 +311,7 @@ Some devices do not place data at fixed offsets. The most important case is
 **SunSpec**, where a device exposes a *chain of models* discovered at runtime:
 a well-known anchor register holds the marker `SunS` (0x53756E53), followed by
 repeating `(model_id, length)` headers that must be walked to learn where each
-model — and therefore each point — actually lives. Addresses also shift with
+model (and therefore each point) actually lives. Addresses also shift with
 device composition (e.g. Fronius moves blocks depending on float-vs-integer
 model selection and whether a meter is present).
 
@@ -378,8 +378,8 @@ Supported logical types:
 -   `ENUM`
 -   `STRUCT`
 -   `ARRAY`
--   `DATETIME` (v0.4) — a calendar date/time or duration; see §8.5.
--   `FLAGS` (v0.4) — a set of independently-true boolean flags; see §13.2.
+-   `DATETIME` (v0.4): a calendar date/time or duration; see §8.5.
+-   `FLAGS` (v0.4): a set of independently-true boolean flags; see §13.2.
 
 ### 8.2 Storage Types
 
@@ -402,8 +402,8 @@ Supported storage types:
 -   `BCD`
 -   `FIXED_POINT`
 -   `COMPOSED`
--   `U24`, `U48` (v0.4) — 24-bit and 48-bit unsigned integers.
--   `S48` (v0.4) — 48-bit signed (two's complement) integer.
+-   `U24`, `U48` (v0.4): 24-bit and 48-bit unsigned integers.
+-   `S48` (v0.4): 48-bit signed (two's complement) integer.
 
 These odd widths appear in real maps (e.g. 48-bit energy counters). Signed
 storage types are two's complement by default; `sign_magnitude: true` may be
@@ -476,10 +476,10 @@ datetime:
 
 Supported `encoding` values:
 
--   `EPOCH_S` / `EPOCH_MS` — unsigned seconds/milliseconds since the Unix epoch,
+-   `EPOCH_S` / `EPOCH_MS`: unsigned seconds/milliseconds since the Unix epoch,
     stored in a `U32`/`U64`.
--   `PACKED_BCD_DATETIME` — BCD-packed `YYYYMMDDhhmmss` across registers.
--   `SPLIT_FIELDS` — separate year/month/day/hour/minute/second sub-fields,
+-   `PACKED_BCD_DATETIME`: BCD-packed `YYYYMMDDhhmmss` across registers.
+-   `SPLIT_FIELDS`: separate year/month/day/hour/minute/second sub-fields,
     described with a register-field struct (§13.1).
 
 `DATETIME` values are not measurands; they are typically timestamps on log
@@ -569,7 +569,7 @@ Recommended convention:
 ### 10.4 Dynamic (Register-Referenced) Scaling (v0.4)
 
 The static rational scale of §10.1 cannot express scaling whose factor is read
-from **another register at run time**. This is mandatory for SunSpec — every
+from **another register at run time**. This is mandatory for SunSpec, since every
 SunSpec measurement has a companion **scale-factor (`SF`) register** and the
 real value is `raw · 10^SF`. Several non-SunSpec meters do the same with a
 decimal-point register or a CT/VT transformer-factor register (Eaton IQ,
@@ -683,9 +683,9 @@ A writable point may define:
 
 ### 11.5 Distinct Write Encoding (v0.4)
 
-A few devices encode a value differently on write than on read — e.g. Carlo
-Gavazzi accepts a command with a "magic" high byte that does not appear in the
-read-back. A point may define a `write_encoding` block that overrides the
+A few devices encode a value differently on write than on read. For example,
+Carlo Gavazzi accepts a command with a "magic" high byte that does not appear in
+the read-back. A point may define a `write_encoding` block that overrides the
 storage/transform used for writes:
 
 ``` yaml
@@ -787,7 +787,7 @@ version (`major.minor.revision`), a packed IPv4 address, or a packed-BCD blob
 holding several sub-values (Eastron demand interval / scroll time / backlight).
 
 v0.4 generalizes `bit_fields` so each sub-field carries its own type, scale,
-and unit — i.e. a struct laid over a register window:
+and unit, i.e. a struct laid over a register window:
 
 ``` yaml
 point_id: firmware_version
@@ -1767,8 +1767,8 @@ enum PrimitiveType {
   DECIMAL = 8;
   STRING = 9;
   BYTES = 10;
-  DATETIME = 11;  // v0.4 — see DateTimeSpec on the Point
-  FLAGS = 12;     // v0.4 — see FlagSet in ValueType.kind
+  DATETIME = 11;  // v0.4: see DateTimeSpec on the Point
+  FLAGS = 12;     // v0.4: see FlagSet in ValueType.kind
 }
 
 message Rational {
@@ -1823,7 +1823,7 @@ message StructRef {
 message ArrayType {
   ValueType element_type = 1;
   uint32 length = 2;            // fixed element count
-  PointRef count_ref = 3;       // v0.4 — OR runtime count from a register
+  PointRef count_ref = 3;       // v0.4: OR runtime count from a register
 }
 
 enum Direction {
@@ -1968,8 +1968,8 @@ message RegisterBlock {
   AddressSpace space = 3;
   uint32 start_offset = 4;
   uint32 length_words = 5;
-  bool overlay = 6;            // §17 — allow overlap with other blocks
-  Discovery discovery = 7;     // v0.4 §7.3 — SunSpec/dynamic addressing
+  bool overlay = 6;            // §17: allow overlap with other blocks
+  Discovery discovery = 7;     // v0.4 §7.3: SunSpec/dynamic addressing
   repeated Point points = 10;
 }
 
@@ -1991,12 +1991,12 @@ message Point {
   MeasurandRef measurand = 50;
 
   repeated BitField bit_fields = 60;         // boolean/enum bit ranges (legacy form)
-  repeated RegisterField fields = 61;        // v0.4 — typed sub-fields (§13.1)
-  repeated NaValue na_values = 62;            // v0.4 — unavailable/sentinel (§8.4)
-  DateTimeSpec datetime = 63;                 // v0.4 — when primitive=DATETIME (§8.5)
-  WriteEncoding write_encoding = 64;          // v0.4 — distinct write path (§11.5)
-  Availability available_if = 65;             // v0.4 — conditional presence (§17.1)
-  SelectorRef selector_ref = 66;              // v0.4 — meaning/scale selected by reg (§10.5)
+  repeated RegisterField fields = 61;        // v0.4: typed sub-fields (§13.1)
+  repeated NaValue na_values = 62;            // v0.4: unavailable/sentinel (§8.4)
+  DateTimeSpec datetime = 63;                 // v0.4: when primitive=DATETIME (§8.5)
+  WriteEncoding write_encoding = 64;          // v0.4: distinct write path (§11.5)
+  Availability available_if = 65;             // v0.4: conditional presence (§17.1)
+  SelectorRef selector_ref = 66;              // v0.4: meaning/scale selected by reg (§10.5)
 
   WriteSemantics write = 80;                  // §11 write behaviors + constraints
 
@@ -2011,9 +2011,9 @@ message Mapping {
 
   ByteOrder byte_order = 5;
   WordOrder word_order = 6;
-  bool sign_magnitude = 7;                    // v0.4 — signed-magnitude instead of two's complement
-  uint32 stride_words = 8;                    // v0.4 — repeating-array element stride (§14.1)
-  uint32 model_relative_offset = 9;           // v0.4 — offset within a discovered model (§7.3)
+  bool sign_magnitude = 7;                    // v0.4: signed-magnitude instead of two's complement
+  uint32 stride_words = 8;                    // v0.4: repeating-array element stride (§14.1)
+  uint32 model_relative_offset = 9;           // v0.4: offset within a discovered model (§7.3)
 
   ComposedMapping composed = 10;
   repeated uint32 allowed_function_codes = 11; // §7.2
@@ -2036,7 +2036,7 @@ message Transform {
   Rational scale = 1;             // static rational (§10.1)
   Rational offset = 2;
   Clamp clamp = 3;
-  ScaleRef scale_ref = 4;         // v0.4 — register-referenced scale (§10.4); XOR scale
+  ScaleRef scale_ref = 4;         // v0.4: register-referenced scale (§10.4); XOR scale
 }
 
 message Clamp {
@@ -2534,14 +2534,14 @@ energy meters, solar inverters, battery storage, EV chargers, and HVAC heat
 pumps. The full analysis (coverage, per-device verdicts, and the ranked gap
 list) is in `research/MODDEF-GAP-ANALYSIS.md`; per-file reports are in
 `research/_gap_reports/`. Of 90 real Modbus register specs, 16 were fully
-expressible in v0.3 and 91 were partial — collapsing to the ~10 recurring
+expressible in v0.3 and 91 were partial, collapsing to the ~10 recurring
 constructs added here.
 
-**Added (blockers — without these, common devices decode incorrectly):**
+**Added (blockers, without which common devices decode incorrectly):**
 
 -   **Dynamic (register-referenced) scaling** (§10.4, `ScaleRef`): value =
     `raw · 10^SF` where `SF` is another register. Mandatory for SunSpec; also
-    used by Eaton IQ, Janitza, Carrier. Highest-impact change — unblocks
+    used by Eaton IQ, Janitza, Carrier. Highest-impact change; unblocks
     essentially every SunSpec device.
 -   **Unavailable / sentinel values** (§8.4, `na_values`): declare raw patterns
     such as `0x8000`/`0xFFFF`/NaN that mean "no data" rather than a reading.
@@ -2549,7 +2549,7 @@ constructs added here.
     model-chain walk and model-relative offsets.
 -   **Conditional point presence** (§17.1, `available_if`).
 
-**Added (important — broad, cross-domain):**
+**Added (important, broad and cross-domain):**
 
 -   **Register-field structs** (§13.1, `RegisterField`): typed sub-fields with
     their own type/scale/unit (HIWORD/LOWWORD, packed BCD, version tuples,
@@ -2574,7 +2574,7 @@ write semantics (`WriteSemantics`/`WriteConstraints`), string encoding
 in the §27 schema.
 
 **Explicitly out of scope (documented in §3, not added):** non-Modbus
-transports — Tesla (DNP3/REST), sonnen (REST), Pylontech US (proprietary
+transports: Tesla (DNP3/REST), sonnen (REST), Pylontech US (proprietary
 ASCII), Vaillant/Bosch (eBUS/EMS), Easee/Zaptec/EVBox/ChargePoint (OCPP/REST),
 and BACnet-only devices. ModDef remains a Modbus description format.
 
