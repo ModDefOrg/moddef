@@ -219,6 +219,115 @@ GOLDEN["battery-control"] = {
 }
 
 
+def _embedded_sub(storage, bit_offset, bit_length, words=2):
+    """§14.2 bit-windowed composed sub-mapping over a shared word window."""
+    return {"offset": 0, "length_words": words,
+            "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+            "storage_type": storage, "bit_offset": bit_offset, "bit_length": bit_length}
+
+
+GOLDEN["composed-meter"] = {
+    "doc_id": "example.composed-meter",
+    "name": "Example Composed-Value Meter",
+    "version": "1.0.0",
+    "devices": [{
+        "device_id": "cmp-meter", "vendor": "Example", "model": "CM-100",
+        "supported_transports": ["MODBUS_RTU"],
+        "blocks": [{
+            "block_id": "measurements", "name": "Measurements",
+            "space": "INPUT_REGISTER", "start_offset": 0, "length_words": 120,
+            "points": [
+                # Iskra T5-style: unsigned 24-bit mantissa + signed 8-bit decade
+                # exponent embedded in the same 32-bit word (§14.2).
+                {
+                    "point_id": "voltage_l1", "name": "Voltage L1",
+                    "description": "Phase 1 voltage, embedded decade exponent (T5)",
+                    "access": "READ_ONLY", "storage_type": "COMPOSED",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 0, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "composed": {"kind": "MANTISSA_EXPONENT", "base": 10,
+                                             "mantissa": _embedded_sub("U32", 0, 24),
+                                             "exponent": _embedded_sub("S16", 24, 8)}},
+                    "unit": "V",
+                    "measurand": {"base_quantity": "voltage", "phase_ref": "L1_N"},
+                },
+                # Iskra T6-style: as T5 but the mantissa is signed.
+                {
+                    "point_id": "active_power_total", "name": "Active Power Total",
+                    "description": "Total active power, embedded decade exponent (T6)",
+                    "access": "READ_ONLY", "storage_type": "COMPOSED",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 40, "length_words": 2,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "composed": {"kind": "MANTISSA_EXPONENT", "base": 10,
+                                             "mantissa": _embedded_sub("S32", 0, 24),
+                                             "exponent": _embedded_sub("S16", 24, 8)}},
+                    "unit": "W",
+                    "measurand": {"base_quantity": "active_power", "aggregation": "TOTAL"},
+                },
+                # Interleaved mantissa/exponent register pools (§14): two
+                # composed points whose parent read windows overlap — exempt
+                # from MDE301 with respect to each other. Exponents at words
+                # 60..61, mantissas at 62..65.
+                {
+                    "point_id": "energy_import_total", "name": "Energy Import Total",
+                    "description": "Import energy: pooled mantissa + exponent registers",
+                    "access": "READ_ONLY", "storage_type": "COMPOSED",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 60, "length_words": 6,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "composed": {"kind": "MANTISSA_EXPONENT", "base": 10,
+                                             "exponent": {"offset": 0, "length_words": 1,
+                                                          "storage_type": "S16"},
+                                             "mantissa": {"offset": 2, "length_words": 2,
+                                                          "byte_order": "BIG_ENDIAN",
+                                                          "word_order": "WORD_BIG_ENDIAN",
+                                                          "storage_type": "S32"}}},
+                    "unit": "Wh",
+                    "measurand": {"base_quantity": "energy_active", "direction": "IMPORT",
+                                  "accumulation": "REGISTER"},
+                },
+                {
+                    "point_id": "energy_export_total", "name": "Energy Export Total",
+                    "description": "Export energy: pooled mantissa + exponent registers",
+                    "access": "READ_ONLY", "storage_type": "COMPOSED",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 60, "length_words": 6,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "composed": {"kind": "MANTISSA_EXPONENT", "base": 10,
+                                             "exponent": {"offset": 1, "length_words": 1,
+                                                          "storage_type": "S16"},
+                                             "mantissa": {"offset": 4, "length_words": 2,
+                                                          "byte_order": "BIG_ENDIAN",
+                                                          "word_order": "WORD_BIG_ENDIAN",
+                                                          "storage_type": "S32"}}},
+                    "unit": "Wh",
+                    "measurand": {"base_quantity": "energy_active", "direction": "EXPORT",
+                                  "accumulation": "REGISTER"},
+                },
+                # Eaton PXM-style "GENERAL FORMAT": 8-bit exponent + 56-bit
+                # mantissa across one 4-word window.
+                {
+                    "point_id": "energy_total_general", "name": "Energy Total (GENERAL FORMAT)",
+                    "description": "56-bit mantissa with embedded 8-bit exponent",
+                    "access": "READ_ONLY", "storage_type": "COMPOSED",
+                    "value_type": {"primitive": "DECIMAL"},
+                    "mapping": {"space": "INPUT_REGISTER", "offset": 100, "length_words": 4,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "composed": {"kind": "MANTISSA_EXPONENT", "base": 10,
+                                             "mantissa": _embedded_sub("U64", 0, 56, words=4),
+                                             "exponent": _embedded_sub("S16", 56, 8, words=4)}},
+                    "unit": "Wh",
+                    "measurand": {"base_quantity": "energy_active", "direction": "IMPORT",
+                                  "accumulation": "REGISTER"},
+                },
+            ],
+        }],
+    }],
+}
+
+
 # --------------------------------------------------------------------------- #
 # Invalid corpus — one document per failure case.
 #   schema_valid=False  -> rejected by the JSON Schema now (parse error, exit 2)
@@ -295,6 +404,22 @@ inv("MDE406", "error", 1, True, "Composed mapping base is zero",
                               "composed": {"base": 0,
                                            "mantissa": {"space": "HOLDING_REGISTER", "offset": 0},
                                            "exponent": {"space": "HOLDING_REGISTER", "offset": 1}}})]))
+inv("MDE303", "error", 1, True, "Composed bit window exceeds its sub-mapping width",
+    _base([_ok_point(storage_type="COMPOSED",
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 2,
+                              "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                              "composed": {"base": 10, "kind": "MANTISSA_EXPONENT",
+                                           "mantissa": _embedded_sub("S32", 0, 24),
+                                           # [28,36) exceeds the 32-bit window
+                                           "exponent": _embedded_sub("S16", 28, 8)}})]))
+inv("MDE408", "error", 1, True, "Composed mantissa/exponent bit windows overlap",
+    _base([_ok_point(storage_type="COMPOSED",
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 2,
+                              "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                              "composed": {"base": 10, "kind": "MANTISSA_EXPONENT",
+                                           "mantissa": _embedded_sub("S32", 0, 24),
+                                           # [20,28) overlaps the mantissa window [0,24)
+                                           "exponent": _embedded_sub("S16", 20, 8)}})]))
 
 # Measurand (§25 / §28.6).
 inv("MDE101", "error", 1, True, "Unknown measurand base_quantity",

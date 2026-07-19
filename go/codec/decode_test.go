@@ -155,6 +155,92 @@ func TestDecodeComposed(t *testing.T) {
 	}
 }
 
+// embeddedSub builds a §14 bit-windowed composed sub-mapping over a shared
+// word window (embedded decade exponent).
+func embeddedSub(st moddefv1.StorageType, words, bitOff, bitLen uint32) *moddefv1.Mapping {
+	return &moddefv1.Mapping{
+		LengthWords: words,
+		ByteOrder:   moddefv1.ByteOrder_BIG_ENDIAN,
+		WordOrder:   moddefv1.WordOrder_WORD_BIG_ENDIAN,
+		StorageType: st,
+		BitOffset:   bitOff,
+		BitLength:   bitLen,
+	}
+}
+
+func TestDecodeComposedEmbeddedExponent(t *testing.T) {
+	// Iskra T6: signed 24-bit mantissa in bits 0-23 and signed 8-bit decade
+	// exponent in bits 24-31 of the same 32-bit word. Vendor manual example:
+	// FD 01 E2 40 = 123456 * 10^-3 = 123.456.
+	c := &moddefv1.ComposedMapping{
+		Base:     10,
+		Kind:     moddefv1.ComposedKind_MANTISSA_EXPONENT,
+		Mantissa: embeddedSub(moddefv1.StorageType_S32, 2, 0, 24),
+		Exponent: embeddedSub(moddefv1.StorageType_S16, 2, 24, 8),
+	}
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_COMPOSED,
+		Mapping: &moddefv1.Mapping{LengthWords: 2, Composed: c}}
+
+	got, err := DecodePoint(p, []uint16{0xFD01, 0xE240}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(123456, 1000)) != 0 {
+		t.Errorf("got %s want 123.456", r.RatString())
+	}
+
+	// Negative mantissa: -123456 is 0xFE1DC0 in 24-bit two's complement.
+	got, err = DecodePoint(p, []uint16{0xFDFE, 0x1DC0}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(-123456, 1000)) != 0 {
+		t.Errorf("got %s want -123.456", r.RatString())
+	}
+}
+
+func TestDecodeComposedEmbeddedUnsignedMantissa(t *testing.T) {
+	// Iskra T5: unsigned 24-bit mantissa — a set bit 23 must NOT sign-extend.
+	c := &moddefv1.ComposedMapping{
+		Base:     10,
+		Kind:     moddefv1.ComposedKind_MANTISSA_EXPONENT,
+		Mantissa: embeddedSub(moddefv1.StorageType_U32, 2, 0, 24),
+		Exponent: embeddedSub(moddefv1.StorageType_S16, 2, 24, 8),
+	}
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_COMPOSED,
+		Mapping: &moddefv1.Mapping{LengthWords: 2, Composed: c}}
+
+	got, err := DecodePoint(p, []uint16{0x0080, 0x0000}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(8388608, 1)) != 0 {
+		t.Errorf("got %s want 8388608", r.RatString())
+	}
+}
+
+func TestDecodeComposedEmbedded56BitMantissa(t *testing.T) {
+	// Eaton PXM 4000/6000/8000 "GENERAL FORMAT": 8-bit exponent in the top
+	// byte of the scaling register, 56-bit mantissa across the rest of the
+	// 4-word window. 123456789 * 10^-1 = 12345678.9.
+	c := &moddefv1.ComposedMapping{
+		Base:     10,
+		Kind:     moddefv1.ComposedKind_MANTISSA_EXPONENT,
+		Mantissa: embeddedSub(moddefv1.StorageType_U64, 4, 0, 56),
+		Exponent: embeddedSub(moddefv1.StorageType_S16, 4, 56, 8),
+	}
+	p := &moddefv1.Point{StorageType: moddefv1.StorageType_COMPOSED,
+		Mapping: &moddefv1.Mapping{LengthWords: 4, Composed: c}}
+
+	got, err := DecodePoint(p, []uint16{0xFF00, 0x0000, 0x075B, 0xCD15}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := mustRat(t, got); r.Cmp(big.NewRat(1234567890, 100)) != 0 {
+		t.Errorf("got %s want 12345678.9", r.RatString())
+	}
+}
+
 func TestDecodeDateTimeEpoch(t *testing.T) {
 	p := &moddefv1.Point{StorageType: moddefv1.StorageType_U32, ValueType: prim(moddefv1.PrimitiveType_DATETIME),
 		Mapping:  &moddefv1.Mapping{ByteOrder: moddefv1.ByteOrder_BIG_ENDIAN, WordOrder: moddefv1.WordOrder_WORD_BIG_ENDIAN},

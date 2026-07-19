@@ -230,8 +230,14 @@ func decodeComposed(c *moddefv1.ComposedMapping, regs []uint16) (any, error) {
 	return r, nil
 }
 
-// decodeSubInt decodes a single signed integer from a sub-mapping's register
-// (relative to the supplied register window via its offset).
+// decodeSubInt decodes a single integer from a sub-mapping (word offset
+// relative to the supplied register window). When the sub-mapping sets a bit
+// window (bit_length > 0), the value is bits
+// [bit_offset, bit_offset+bit_length) of the assembled window and sign
+// extension uses bit_length — the §14 embedded decade exponent, where
+// mantissa and exponent share a word (Iskra T5/T6, Eaton PXM). Signedness
+// comes from the sub-mapping's storage_type; absent one, the value is signed
+// (the pre-v0.5 behavior).
 func decodeSubInt(m *moddefv1.Mapping, regs []uint16) int64 {
 	if m == nil {
 		return 0
@@ -246,8 +252,24 @@ func decodeSubInt(m *moddefv1.Mapping, regs []uint16) int64 {
 	}
 	be := m.GetByteOrder() != moddefv1.ByteOrder_LITTLE_ENDIAN
 	wbe := m.GetWordOrder() != moddefv1.WordOrder_WORD_LITTLE_ENDIAN
-	bytes := assemble(regs[idx:idx+n], be, wbe)
-	return signExtend(decodeUint(bytes), n*16)
+	raw := decodeUint(assemble(regs[idx:idx+n], be, wbe))
+
+	st := m.GetStorageType()
+	bits := n * 16
+	if st != moddefv1.StorageType_STORAGE_TYPE_UNSPECIFIED {
+		bits = storageBits(st, n)
+	}
+	if bl := int(m.GetBitLength()); bl > 0 {
+		raw = (raw >> uint(m.GetBitOffset())) & maskFor(bl)
+		bits = bl
+	}
+	if st == moddefv1.StorageType_STORAGE_TYPE_UNSPECIFIED || isSigned(st) {
+		return signExtend(raw, bits)
+	}
+	if bits < 64 {
+		raw &= maskFor(bits)
+	}
+	return int64(raw)
 }
 
 func decodeFlags(bytes []byte, fl *moddefv1.FlagSet) []string {

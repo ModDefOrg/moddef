@@ -1,0 +1,175 @@
+devices:
+    - blocks:
+        - block_id: measurements
+          length_words: 120
+          name: Measurements
+          points:
+            - access: READ_ONLY
+              description: Phase 1 voltage, embedded decade exponent (T5)
+              mapping:
+                byte_order: BIG_ENDIAN
+                composed:
+                    base: 10
+                    exponent:
+                        bit_length: 8
+                        bit_offset: 24
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        storage_type: S16
+                        word_order: WORD_BIG_ENDIAN
+                    kind: MANTISSA_EXPONENT
+                    mantissa:
+                        bit_length: 24
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        storage_type: U32
+                        word_order: WORD_BIG_ENDIAN
+                length_words: 2
+                space: INPUT_REGISTER
+                word_order: WORD_BIG_ENDIAN
+              measurand:
+                base_quantity: voltage
+                phase_ref: L1_N
+              name: Voltage L1
+              point_id: voltage_l1
+              storage_type: COMPOSED
+              unit: V
+              value_type:
+                primitive: DECIMAL
+            - access: READ_ONLY
+              description: Total active power, embedded decade exponent (T6)
+              mapping:
+                byte_order: BIG_ENDIAN
+                composed:
+                    base: 10
+                    exponent:
+                        bit_length: 8
+                        bit_offset: 24
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        storage_type: S16
+                        word_order: WORD_BIG_ENDIAN
+                    kind: MANTISSA_EXPONENT
+                    mantissa:
+                        bit_length: 24
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        storage_type: S32
+                        word_order: WORD_BIG_ENDIAN
+                length_words: 2
+                offset: 40
+                space: INPUT_REGISTER
+                word_order: WORD_BIG_ENDIAN
+              measurand:
+                aggregation: TOTAL
+                base_quantity: active_power
+              name: Active Power Total
+              point_id: active_power_total
+              storage_type: COMPOSED
+              unit: W
+              value_type:
+                primitive: DECIMAL
+            - access: READ_ONLY
+              description: 'Import energy: pooled mantissa + exponent registers'
+              mapping:
+                byte_order: BIG_ENDIAN
+                composed:
+                    base: 10
+                    exponent:
+                        length_words: 1
+                        storage_type: S16
+                    kind: MANTISSA_EXPONENT
+                    mantissa:
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        offset: 2
+                        storage_type: S32
+                        word_order: WORD_BIG_ENDIAN
+                length_words: 6
+                offset: 60
+                space: INPUT_REGISTER
+                word_order: WORD_BIG_ENDIAN
+              measurand:
+                accumulation: REGISTER
+                base_quantity: energy_active
+                direction: IMPORT
+              name: Energy Import Total
+              point_id: energy_import_total
+              storage_type: COMPOSED
+              unit: Wh
+              value_type:
+                primitive: DECIMAL
+            - access: READ_ONLY
+              description: 'Export energy: pooled mantissa + exponent registers'
+              mapping:
+                byte_order: BIG_ENDIAN
+                composed:
+                    base: 10
+                    exponent:
+                        length_words: 1
+                        offset: 1
+                        storage_type: S16
+                    kind: MANTISSA_EXPONENT
+                    mantissa:
+                        byte_order: BIG_ENDIAN
+                        length_words: 2
+                        offset: 4
+                        storage_type: S32
+                        word_order: WORD_BIG_ENDIAN
+                length_words: 6
+                offset: 60
+                space: INPUT_REGISTER
+                word_order: WORD_BIG_ENDIAN
+              measurand:
+                accumulation: REGISTER
+                base_quantity: energy_active
+                direction: EXPORT
+              name: Energy Export Total
+              point_id: energy_export_total
+              storage_type: COMPOSED
+              unit: Wh
+              value_type:
+                primitive: DECIMAL
+            - access: READ_ONLY
+              description: 56-bit mantissa with embedded 8-bit exponent
+              mapping:
+                byte_order: BIG_ENDIAN
+                composed:
+                    base: 10
+                    exponent:
+                        bit_length: 8
+                        bit_offset: 56
+                        byte_order: BIG_ENDIAN
+                        length_words: 4
+                        storage_type: S16
+                        word_order: WORD_BIG_ENDIAN
+                    kind: MANTISSA_EXPONENT
+                    mantissa:
+                        bit_length: 56
+                        byte_order: BIG_ENDIAN
+                        length_words: 4
+                        storage_type: U64
+                        word_order: WORD_BIG_ENDIAN
+                length_words: 4
+                offset: 100
+                space: INPUT_REGISTER
+                word_order: WORD_BIG_ENDIAN
+              measurand:
+                accumulation: REGISTER
+                base_quantity: energy_active
+                direction: IMPORT
+              name: Energy Total (GENERAL FORMAT)
+              point_id: energy_total_general
+              storage_type: COMPOSED
+              unit: Wh
+              value_type:
+                primitive: DECIMAL
+          space: INPUT_REGISTER
+      device_id: cmp-meter
+      model: CM-100
+      supported_transports:
+        - MODBUS_RTU
+      vendor: Example
+doc_id: example.composed-meter
+name: Example Composed-Value Meter
+version: 1.0.0

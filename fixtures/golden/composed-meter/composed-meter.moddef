@@ -1,0 +1,26 @@
+
+example.composed-meterExample Composed-Value Meter1.0.0¢à
+	cmp-meterExampleCM-1002RÊ
+measurementsMeasurements(xRç
+
+voltage_l1
+Voltage L1.Phase 1 voltage, embedded decade exponent (T5)PXb¢((0R
+
+(0hx(0hpx
+ ¬VíRvoltage`Rß
+active_power_totalActive Power Total1Total active power, embedded decade exponent (T6)PXb¢*((0R
+
+(0hx(0hpx
+ ¬WíRactive_powerhRß
+energy_import_totalEnergy Import Total3Import energy: pooled mantissa + exponent registersPXb¢"<(0R
+
+(0hh
+ ¬WhíRenergy_activeXxR©
+energy_export_totalEnergy Export Total3Export energy: pooled mantissa + exponent registersPXb¢$<(0R
+
+(0hh
+ ¬WhíRenergy_activeXxR≥
+energy_total_generalEnergy Total (GENERAL FORMAT),56-bit mantissa with embedded 8-bit exponentPXb¢*d(0R
+
+(0hx8(0hp8x
+ ¬WhíRenergy_activeXx

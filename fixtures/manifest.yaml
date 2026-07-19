@@ -21,6 +21,13 @@ golden:
     binary: golden/battery-control/battery-control.moddef
   roundtrip: lossless
   schema: valid
+- name: composed-meter
+  files:
+    json: golden/composed-meter/composed-meter.moddef.json
+    yaml: golden/composed-meter/composed-meter.moddef.yaml
+    binary: golden/composed-meter/composed-meter.moddef
+  roundtrip: lossless
+  schema: valid
 invalid:
 - rule: PARSE_ENUM
   file: invalid/PARSE_ENUM/doc.moddef.json
@@ -100,6 +107,18 @@ invalid:
   exit_code: 1
   schema_valid: true
   description: Composed mapping base is zero
+- rule: MDE303
+  file: invalid/MDE303/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Composed bit window exceeds its sub-mapping width
+- rule: MDE408
+  file: invalid/MDE408/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Composed mantissa/exponent bit windows overlap
 - rule: MDE101
   file: invalid/MDE101/doc.moddef.json
   severity: error

@@ -392,6 +392,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "bit_length": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit_offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "byte_order": {
           "$ref": "#/$defs/ByteOrder"
         },
@@ -415,6 +423,9 @@
         },
         "space": {
           "$ref": "#/$defs/AddressSpace"
+        },
+        "storage_type": {
+          "$ref": "#/$defs/StorageType"
         },
         "stride_words": {
           "minimum": 0,

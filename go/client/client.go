@@ -25,7 +25,7 @@ var (
 	ErrPointNotFound         = errors.New("point not found")
 	ErrMeasurandNotSupported = errors.New("measurand not supported")
 	ErrAmbiguous             = errors.New("measurand query is ambiguous")
-	ErrUnsupportedMapping    = errors.New("facade does not support this mapping (discovery/composed)")
+	ErrUnsupportedMapping    = errors.New("facade does not support this mapping (discovery/composed without an explicit window)")
 )
 
 // Transport performs Modbus register/bit operations. Implementations wrap an
@@ -181,7 +181,9 @@ func (d *Device) refContext(ctx context.Context, p *moddefv1.Point) (*codec.Cont
 }
 
 func (d *Device) readRegisters(ctx context.Context, p *moddefv1.Point) ([]uint16, error) {
-	if p.GetStorageType() == moddefv1.StorageType_COMPOSED {
+	// Composed points are readable when the parent mapping declares the window
+	// covering both sub-mappings (§14); sub-mapping offsets are relative to it.
+	if p.GetStorageType() == moddefv1.StorageType_COMPOSED && p.GetMapping().GetLengthWords() == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedMapping, p.GetPointId())
 	}
 	m := p.GetMapping()

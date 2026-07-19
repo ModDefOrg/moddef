@@ -165,9 +165,9 @@ Bands: `0xx` structural, `1xx` measurand & units, `2xx` imports,
 | MDE202 | Import checksum mismatch | §28.2 |
 | MDE203 | Import cycle detected | §28.2 |
 | MDE204 | Imported identifier collision without alias | §19.3, §28.2 |
-| MDE301 | Overlapping register mappings (not declared overlay) | §28.3, §30.1 |
+| MDE301 | Overlapping register mappings (not declared overlay; composed↔composed exempt) | §14, §28.3, §30.1 |
 | MDE302 | Point falls outside its register block range | §28.3 |
-| MDE303 | Bit index invalid for the mapped width | §28.3 |
+| MDE303 | Bit index or bit window invalid for the mapped width | §14.2, §28.3, §28.8 |
 | MDE304 | `length_words` set on COIL/DISCRETE_INPUT mapping | §28.3 |
 | MDE401 | Incompatible `storage_type` / `value_type` combination | §28.4, §30.1 |
 | MDE402 | Enum reference does not resolve | §28.4, §30.1 |
@@ -175,6 +175,7 @@ Bands: `0xx` structural, `1xx` measurand & units, `2xx` imports,
 | MDE404 | String storage missing length or encoding | §15, §28.4 |
 | MDE405 | Scale/offset denominator is zero | §28.4, §30.1 |
 | MDE406 | Composed mapping `base` is zero | §14 |
+| MDE408 | Composed sub-mapping invalid (no parent window, outside parent window, or mantissa/exponent overlap) | §14, §14.2, §28.8 |
 | MDE501 | Command point missing write semantics | §11.2, §28.5 |
 
 ### Warnings

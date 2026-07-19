@@ -110,9 +110,10 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 		seenPoint := map[string]bool{}
 		seenName := map[string]bool{}
 		type rng struct {
-			space  moddefv1.AddressSpace
-			lo, hi uint32
-			path   string
+			space    moddefv1.AddressSpace
+			lo, hi   uint32
+			path     string
+			composed bool
 		}
 		var ranges []rng
 
@@ -157,7 +158,9 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 					}
 					if space == moddefv1.AddressSpace_INPUT_REGISTER || space == moddefv1.AddressSpace_HOLDING_REGISTER {
 						if !blk.GetOverlay() {
-							ranges = append(ranges, rng{space, lo, hi, ppath})
+							isComposed := m.GetComposed() != nil ||
+								pt.GetStorageType() == moddefv1.StorageType_COMPOSED
+							ranges = append(ranges, rng{space, lo, hi, ppath, isComposed})
 						}
 						// MDW301: a point offset that looks like an unconverted
 						// 1-based Modicon address (3xxxx/4xxxx) rather than a
@@ -187,8 +190,11 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 						add("MDE405", Error, ppath, "offset denominator is zero")
 					}
 				}
-				if m != nil && m.GetComposed() != nil && m.GetComposed().GetBase() == 0 {
-					add("MDE406", Error, ppath, "composed mapping base is zero")
+				if m != nil && m.GetComposed() != nil {
+					if m.GetComposed().GetBase() == 0 {
+						add("MDE406", Error, ppath, "composed mapping base is zero")
+					}
+					lintComposedMapping(m, ppath, add)
 				}
 				// MDE404: string storage must define length and encoding.
 				if st := pt.GetStorageType(); st == moddefv1.StorageType_STRING_ASCII || st == moddefv1.StorageType_STRING_UTF8 {
@@ -246,11 +252,17 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 			}
 		}
 
-		// MDE301: overlapping register mappings within the device
+		// MDE301: overlapping register mappings within the device. Composed
+		// points are exempt from overlapping each other: their parent mappings
+		// are read windows over shared mantissa/exponent register pools (§14,
+		// e.g. interleaved energy totals), not conflicting values.
 		for i := 0; i < len(ranges); i++ {
 			for j := i + 1; j < len(ranges); j++ {
 				a, b := ranges[i], ranges[j]
 				if a.space == b.space && a.lo < b.hi && b.lo < a.hi {
+					if a.composed && b.composed {
+						continue
+					}
 					add("MDE301", Error, a.path, fmt.Sprintf("register mapping overlaps %s", b.path))
 				}
 			}
@@ -297,6 +309,69 @@ func lintValueType(vt *moddefv1.ValueType, enumIDs, structIDs map[string]bool, p
 	}
 	if arr := vt.GetArray(); arr != nil {
 		lintValueType(arr.GetElementType(), enumIDs, structIDs, path+".array", add, usedEnums)
+	}
+}
+
+// lintComposedMapping validates §14 composed sub-mappings (v0.5): the parent
+// mapping must declare the read window, each sub-mapping must fit inside it
+// (offsets are window-relative), a bit window must fit its sub-mapping's
+// width (MDE303), and mantissa/exponent must not overlap — either disjoint
+// words, or disjoint bit windows over the same words (MDE408).
+func lintComposedMapping(m *moddefv1.Mapping, ppath string, add func(string, Severity, string, string)) {
+	c := m.GetComposed()
+	parent := m.GetLengthWords()
+	if parent == 0 {
+		add("MDE408", Error, ppath, "composed mapping must declare length_words covering its sub-mappings")
+	}
+
+	type sub struct {
+		name   string
+		mp     *moddefv1.Mapping
+		lo, hi uint32 // word range, relative to the parent window
+	}
+	var subs []sub
+	for _, s := range []struct {
+		name string
+		mp   *moddefv1.Mapping
+	}{{"mantissa", c.GetMantissa()}, {"exponent", c.GetExponent()}} {
+		if s.mp == nil {
+			continue
+		}
+		n := s.mp.GetLengthWords()
+		if n == 0 {
+			n = 1
+		}
+		subs = append(subs, sub{s.name, s.mp, s.mp.GetOffset(), s.mp.GetOffset() + n})
+	}
+
+	for _, s := range subs {
+		if parent > 0 && s.hi > parent {
+			add("MDE408", Error, ppath, fmt.Sprintf(
+				"composed %s sub-mapping words [%d,%d) exceed the parent window of %d words (offsets are window-relative)",
+				s.name, s.lo, s.hi, parent))
+		}
+		if bl := s.mp.GetBitLength(); bl > 0 {
+			if width := (s.hi - s.lo) * 16; s.mp.GetBitOffset()+bl > width {
+				add("MDE303", Error, ppath, fmt.Sprintf(
+					"composed %s bit window [%d,%d) exceeds its %d-bit sub-mapping window",
+					s.name, s.mp.GetBitOffset(), s.mp.GetBitOffset()+bl, width))
+			}
+		}
+	}
+
+	if len(subs) == 2 {
+		a, b := subs[0], subs[1]
+		if a.lo < b.hi && b.lo < a.hi { // word ranges overlap
+			sameWords := a.lo == b.lo && a.hi == b.hi
+			abl, bbl := a.mp.GetBitLength(), b.mp.GetBitLength()
+			bitsDisjoint := abl > 0 && bbl > 0 &&
+				(a.mp.GetBitOffset()+abl <= b.mp.GetBitOffset() ||
+					b.mp.GetBitOffset()+bbl <= a.mp.GetBitOffset())
+			if !sameWords || !bitsDisjoint {
+				add("MDE408", Error, ppath,
+					"composed mantissa and exponent overlap: they must address disjoint words, or disjoint bit windows of the same words")
+			}
+		}
 	}
 }
 

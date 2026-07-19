@@ -1,0 +1,62 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "b",
+          "length_words": 10,
+          "points": [
+            {
+              "access": "READ_ONLY",
+              "description": "d",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "composed": {
+                  "base": 10,
+                  "exponent": {
+                    "bit_length": 8,
+                    "bit_offset": 28,
+                    "byte_order": "BIG_ENDIAN",
+                    "length_words": 2,
+                    "offset": 0,
+                    "storage_type": "S16",
+                    "word_order": "WORD_BIG_ENDIAN"
+                  },
+                  "kind": "MANTISSA_EXPONENT",
+                  "mantissa": {
+                    "bit_length": 24,
+                    "bit_offset": 0,
+                    "byte_order": "BIG_ENDIAN",
+                    "length_words": 2,
+                    "offset": 0,
+                    "storage_type": "S32",
+                    "word_order": "WORD_BIG_ENDIAN"
+                  }
+                },
+                "length_words": 2,
+                "offset": 0,
+                "space": "HOLDING_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "name": "P",
+              "point_id": "p",
+              "storage_type": "COMPOSED",
+              "unit": "V",
+              "value_type": {
+                "primitive": "DECIMAL"
+              }
+            }
+          ],
+          "space": "HOLDING_REGISTER",
+          "start_offset": 0
+        }
+      ],
+      "device_id": "d",
+      "model": "M",
+      "vendor": "V"
+    }
+  ],
+  "doc_id": "x",
+  "name": "X",
+  "version": "1.0.0"
+}

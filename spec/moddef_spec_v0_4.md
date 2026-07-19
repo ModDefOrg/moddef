@@ -1,12 +1,19 @@
 # ModDef File Format Specification
 
 Status: Draft\
-Version: 0.4\
+Version: 0.5\
 Primary file extensions: `.moddef`, `.moddef.json`, `.moddef.yaml`\
 Canonical schema: Protobuf\
 Primary domain: Modbus register map and semantic device model
 description
 
+> **v0.5 (2026-07-18)** adds embedded (same-word) mantissa/exponent composed
+> values (§14.2) — a decade exponent packed into the high bits of the same
+> register word as the mantissa (Iskra T5/T6, Eaton PXM "GENERAL FORMAT") —
+> plus the composed-overlap exemption and sub-mapping validation that
+> interleaved mantissa/exponent register pools need. Driven by
+> [moddef#1](https://github.com/ModDefOrg/moddef/issues/1).
+>
 > **v0.4 (2026-06-04)** adds the encoding constructs that v0.3 turned out to be
 > missing once it was checked against 136 real device Modbus specifications
 > (energy meters, solar inverters, BESS, EV chargers, HVAC heat pumps). The new
@@ -836,41 +843,57 @@ are preserved as raw for round-tripping.
 
 ## 14. Composed Values
 
-Some devices represent a numeric value as multiple separate registers.
+Some devices represent a numeric value as a mantissa/exponent pair — either
+as separate registers, or (v0.5) packed into the same register word (§14.2).
 
-Example:
-
--   Mantissa register.
--   Exponent register.
-
-This can represent scientific notation:
+This represents scientific notation:
 
 ``` text
 value = mantissa * base^exponent
 ```
 
-Example:
+The point's `mapping` declares the read window covering both parts;
+sub-mapping `offset`s are **word offsets relative to that window**. Each
+sub-mapping may set a `storage_type`, which determines the sub-value's
+signedness (and width); without one the sub-value decodes as signed over its
+whole window.
+
+Example (mantissa at register 100, exponent at register 101):
 
 ``` yaml
 point_id: active_power
 storage_type: COMPOSED
-composed:
-  kind: MANTISSA_EXPONENT
-  base: 10
-  mantissa:
-    space: HOLDING_REGISTER
-    offset: 100
-    storage_type: S16
-  exponent:
-    space: HOLDING_REGISTER
-    offset: 101
-    storage_type: S16
+value_type: { primitive: DECIMAL }
+mapping:
+  space: HOLDING_REGISTER
+  offset: 100
+  length_words: 2
+  composed:
+    kind: MANTISSA_EXPONENT
+    base: 10
+    mantissa:
+      offset: 0          # window-relative: register 100
+      storage_type: S16
+    exponent:
+      offset: 1          # window-relative: register 101
+      storage_type: S16
 ```
 
 Validation rules:
 
 -   Both mantissa and exponent mappings must be valid.
--   Base must be non-zero.
+-   Base must be non-zero (`MDE406`).
+-   The parent mapping must declare `length_words` covering both
+    sub-mappings; a sub-mapping must lie inside the parent window
+    (`MDE408`).
+-   Mantissa and exponent must not overlap: they either address disjoint
+    words of the window, or disjoint bit windows of the same words
+    (§14.2, `MDE408`).
+-   Composed points are exempt from the cross-point overlap rule `MDE301`
+    **with respect to each other**: parent windows of composed points may
+    overlap freely, since they are read windows over shared
+    mantissa/exponent register pools (e.g. interleaved energy-total
+    layouts). Overlap with a non-composed point remains an error.
 -   Generated clients must expose the computed value, not the raw pair,
     unless raw access is requested.
 
@@ -900,6 +923,66 @@ For arrays of structs, `element_type` references a `struct` whose fields use
 window-relative offsets (§13.1) and `stride_words` is the size of one element.
 `count_ref` resolves a register holding the live element count; when absent,
 `length` is fixed.
+
+### 14.2 Embedded (Same-Word) Mantissa/Exponent (v0.5)
+
+Some meters embed the decade exponent **inside the same register word as the
+mantissa**. Iskra's T5/T6 measurement types put a signed 8-bit exponent in
+bits 31–24 and a 24-bit mantissa (unsigned for T5, signed for T6) in bits
+23–0 of one 32-bit word; the Eaton PXM 4000/6000/8000 "GENERAL FORMAT" packs
+an 8-bit exponent and the top mantissa byte into its first register with a
+56-bit mantissa continuing across the remaining three.
+
+v0.5 adds `bit_offset` + `bit_length` to composed sub-mappings so mantissa
+and exponent can window disjoint bit ranges of the same word(s):
+
+-   `bit_offset` counts from the LSB of the whole assembled sub-mapping
+    window (after `byte_order`/`word_order`), exactly as §13.1
+    `RegisterField`.
+-   A sub-value with a bit window sign-extends from `bit_length` (not the
+    storage width) when its `storage_type` is signed.
+-   `bit_length: 0` (or absent) means "no bit window" — the sub-value is
+    the whole window, as before.
+
+Example — Iskra T6 (signed). The vendor manual's reference value
+`FD 01 E2 40` decodes as `exponent = 0xFD = −3`,
+`mantissa = 0x01E240 = 123456`, so `123456 × 10⁻³ = 123.456`:
+
+``` yaml
+point_id: active_power_total
+storage_type: COMPOSED
+value_type: { primitive: DECIMAL }
+mapping:
+  space: INPUT_REGISTER
+  offset: 140
+  length_words: 2
+  composed:
+    kind: MANTISSA_EXPONENT
+    base: 10
+    mantissa:
+      offset: 0
+      length_words: 2
+      byte_order: BIG_ENDIAN
+      word_order: WORD_BIG_ENDIAN
+      storage_type: S32     # T6 mantissa is signed (T5: U32)
+      bit_offset: 0
+      bit_length: 24
+    exponent:
+      offset: 0
+      length_words: 2
+      byte_order: BIG_ENDIAN
+      word_order: WORD_BIG_ENDIAN
+      storage_type: S16     # exponent is always signed
+      bit_offset: 24
+      bit_length: 8
+```
+
+Validation rules (in addition to §14):
+
+-   A bit window must fit its sub-mapping window:
+    `bit_offset + bit_length <= length_words * 16` (`MDE303`).
+-   When mantissa and exponent share words, both must carry bit windows
+    and the bit ranges must be disjoint (`MDE408`).
 
 ## 15. Strings and Raw Bytes
 
@@ -2018,11 +2101,15 @@ message Mapping {
   ComposedMapping composed = 10;
   repeated uint32 allowed_function_codes = 11; // §7.2
   StringEncoding string_encoding = 12;         // §15
+
+  StorageType storage_type = 13;               // §14: sub-value signedness/width
+  uint32 bit_offset = 14;                      // v0.5: bit window (§14.2), LSB = 0
+  uint32 bit_length = 15;                      // v0.5: 0 = no bit window
 }
 
 message ComposedMapping {
-  Mapping mantissa = 1;
-  Mapping exponent = 2;
+  Mapping mantissa = 1;           // offsets window-relative; may share words
+  Mapping exponent = 2;           // with mantissa via bit windows (§14.2)
   int64 base = 3;
   ComposedKind kind = 4;          // §14
 }
@@ -2203,7 +2290,8 @@ A compliant ModDef document must satisfy the following.
 ### 28.3 Mapping Validation
 
 -   Register ranges must not overlap unless explicitly declared as
-    overlays.
+    overlays, or both points are composed (§14 — composed parent windows
+    are read windows over shared mantissa/exponent pools).
 -   Points inside a register block must fall within the block range.
 -   Multi-word values must define byte order and word order, or emit a
     warning.
@@ -2248,6 +2336,16 @@ A compliant ModDef document must satisfy the following.
 -   A block with `discovery.kind = SUNSPEC` must use `model_relative_offset` on
     its points (not absolute `offset`).
 -   `stride_words` must be ≥ the element width for repeating arrays.
+
+### 28.8 v0.5 Construct Validation
+
+-   A composed point's parent mapping must declare `length_words`; each
+    sub-mapping must lie inside the parent window — sub-mapping offsets are
+    window-relative (`MDE408`).
+-   A composed sub-mapping's bit window must fit its window:
+    `bit_offset + bit_length <= length_words * 16` (`MDE303`).
+-   Composed mantissa and exponent must not overlap: disjoint words, or
+    disjoint bit windows of the same words (`MDE408`).
 
 ## 29. Tooling Specification
 
@@ -2526,6 +2624,38 @@ End users can still work with YAML and JSON, while tool authors can
 generate code and binary files from a canonical schema.
 
 ## 37. Revision History
+
+### v0.5 (2026-07-18)
+
+Driven by [moddef#1](https://github.com/ModDefOrg/moddef/issues/1): the Iskra
+WM3M4/WM3M4C meter stores its instantaneous measurements in the T5/T6 format —
+a signed 8-bit decade exponent embedded in the high byte of the *same* 32-bit
+word as a 24-bit mantissa — which v0.4 could not express. The Eaton PXM
+4000/6000/8000 "GENERAL FORMAT" (8-bit exponent + 56-bit mantissa in one
+4-word value) confirmed the pattern is cross-vendor; the fix is a
+parameterised bit window rather than a fixed-width mode.
+
+**Added:**
+
+-   **Embedded (same-word) mantissa/exponent** (§14.2): composed
+    sub-mappings may carry `bit_offset` + `bit_length` to window disjoint
+    bit ranges of a shared word. Sign extension uses `bit_length`; the
+    sub-mapping's `storage_type` supplies signedness.
+-   **Composed↔composed overlap exemption** (§14, §28.3): parent read
+    windows of composed points may overlap each other, unblocking
+    interleaved mantissa/exponent register pools (Iskra non-reset energy
+    totals). Overlap with non-composed points remains `MDE301`.
+-   **Composed sub-mapping validation** (§28.8): parent `length_words`
+    required, window-relative containment, bit-window fit (`MDE303`), and
+    mantissa/exponent disjointness (new `MDE408`).
+
+**Schema consistency fix:** `Mapping.storage_type` — the §14 examples had
+always shown `storage_type` on composed sub-mappings, but the field was
+missing from the §27 schema, so those examples did not parse. It is now a
+real field and determines sub-value signedness/width.
+
+*(This document retains its v0.4 filename; v0.5 is an additive draft
+revision of it.)*
 
 ### v0.4 (2026-06-04)
 
