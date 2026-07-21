@@ -820,9 +820,9 @@ commands:
 
 The Iskra WM3M4's billing/signature flow ends by reading an **Output
 Message** whose length is only known from a separate **Output Message
-Length** register — the canonical `length_ref` case. The `output_message`
-point declares (offsets are `address − 40000` per that profile's
-convention):
+Length** register. Where such a register reports a **word** count, that is
+the canonical `length_ref` case (offsets are `address − 40000` per that
+profile's convention):
 
 ``` yaml
 - point_id: output_message
@@ -836,7 +836,15 @@ convention):
     length_ref: { point_id: output_message_length }
 ```
 
-and the `end_transaction` command triggers `'E'` into the Command Register
+> **Unit caveat.** `length_ref` resolves to a **word** count (§11.7.1). On
+> this particular meter registers 47057/47058 are documented as *byte*
+> counts ("size of JSON output billing dataset", manual §6.5.13), so the
+> shipped profile does **not** use `length_ref` for them: it declares the
+> full fixed window and returns the byte length as a command result for the
+> caller to truncate with. ModDef has no byte→word conversion on
+> `length_ref`; check the unit in the device manual before wiring one up.
+
+The `end_transaction` command triggers `'E'` into the Command Register
 (0x4500 in the high byte), polls Signature Status (47052) until `15`
 ("signature OK"), then reads `output_message_length` and `output_message`:
 
@@ -861,9 +869,13 @@ and the `end_transaction` command triggers `'E'` into the Command Register
       value_type: { primitive: BYTES }
 ```
 
-`command_ref` (e.g. `stdlib:ocmf-transaction`) is a forward-compatibility
-field binding a command to a standard signature; it is carried but not
-validated in v0.5.
+`command_ref` (e.g. `ocmf:start_transaction`) is an optional free-form role
+tag naming the standard procedure a command implements. It lets a consumer
+dispatch on role ("which command starts a transaction?") without hard-coding
+`command_id` per device. It is deliberately not resolved against any package
+and not validated: the register-level shape of a procedure varies enough
+between devices that a checkable signature binding was found not to be
+expressible (see §37).
 
 ## 12. Enums
 
@@ -2420,7 +2432,7 @@ enum WriteBehavior {
 // §11.7 Multi-step register procedures (v0.5).
 message Command {
   string command_id = 1;
-  string command_ref = 2;         // forward-compat only; unvalidated until stdlib binding lands
+  string command_ref = 2;         // free-form role tag; not resolved or validated
   string name = 3;
   string description = 4;
 
@@ -2921,8 +2933,12 @@ Message Length register.
     multi-step procedures with typed `params`, strictly linear `steps`
     (write param / write trigger / poll-until-condition / read-and-bind),
     and typed `results` assembled from read-step bindings. `command_ref`
-    is carried as an unvalidated forward-compat binding to a future
-    stdlib command signature (moddef#3).
+    is carried as a free-form role tag for consumer dispatch; it is not
+    resolved or validated. A stdlib package of bindable command signatures
+    was evaluated and rejected: on Modbus, signed-metering payloads (OCMF)
+    are opaque string/blob windows composed by the caller from
+    configuration and runtime state, so no declarative binding can
+    reproduce them.
 -   **Dynamic read length** (§11.7.1, `Mapping.length_ref`): the effective
     word count of a read resolved from another point at read time, clamped
     by `length_words` when both are set. A point-level feature (the
