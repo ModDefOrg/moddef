@@ -328,6 +328,108 @@ GOLDEN["composed-meter"] = {
 }
 
 
+GOLDEN["commands"] = {
+    "doc_id": "example.commands",
+    "name": "Example Command Device",
+    "version": "1.0.0",
+    "devices": [{
+        "device_id": "cmd-device", "vendor": "Example", "model": "CMD-1",
+        "supported_transports": ["MODBUS_TCP"],
+        "blocks": [{
+            "block_id": "job", "name": "Job Engine",
+            "space": "HOLDING_REGISTER", "start_offset": 0, "length_words": 100,
+            "points": [
+                {
+                    "point_id": "control", "name": "Control",
+                    "description": "Job trigger register (write 1 to start)",
+                    "access": "COMMAND", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 10, "length_words": 1},
+                    "write": {"behavior": "COMMAND_TRIGGER"},
+                },
+                {
+                    "point_id": "status", "name": "Status",
+                    "description": "Job status (0 = done/ok)",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 11, "length_words": 1},
+                },
+                {
+                    "point_id": "busy_flags", "name": "Busy Flags",
+                    "description": "Bit 0 set while the job engine is busy",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 12, "length_words": 1},
+                },
+                {
+                    "point_id": "progress", "name": "Progress",
+                    "description": "Completion progress, 100..200 = finished band",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 13, "length_words": 1},
+                },
+                {
+                    "point_id": "result_length", "name": "Result Length",
+                    "description": "Live word count of the result buffer",
+                    "access": "READ_ONLY", "storage_type": "U16",
+                    "value_type": {"primitive": "UINT32"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 20, "length_words": 1},
+                },
+                {
+                    "point_id": "result_data", "name": "Result Data",
+                    "description": "Result buffer; effective read length from result_length (§11.7.1)",
+                    "access": "READ_ONLY", "storage_type": "BYTES_RAW",
+                    "value_type": {"primitive": "BYTES"},
+                    "mapping": {"space": "HOLDING_REGISTER", "offset": 21, "length_words": 8,
+                                "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                                "length_ref": {"point_id": "result_length"}},
+                },
+            ],
+        }],
+        # §11.7 multi-step procedure: write inputs -> arm trigger -> poll
+        # (MASK, RANGE, EQ) -> length_ref-sized read -> typed results.
+        "commands": [{
+            "command_id": "run_job",
+            "name": "Run Job",
+            "description": "Write inputs, arm the trigger, wait for completion, read the result",
+            "params": [
+                {"field": "payload", "storage_type": "BYTES_RAW",
+                 "value_type": {"primitive": "BYTES"},
+                 "mapping": {"space": "HOLDING_REGISTER", "offset": 0, "length_words": 4,
+                             "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"}},
+                {"field": "mode", "storage_type": "U16",
+                 "value_type": {"primitive": "UINT32"},
+                 "mapping": {"space": "HOLDING_REGISTER", "offset": 5, "length_words": 1},
+                 "required": True},
+            ],
+            "steps": [
+                {"name": "write_payload", "write": {"param": "payload"}},
+                {"name": "write_mode", "write": {"param": "mode"}},
+                {"name": "arm", "write": {"trigger": {"point_id": "control", "value": 1}}},
+                {"name": "wait_not_busy",
+                 "poll": {"point_id": "busy_flags",
+                          "until": {"op": "MASK", "mask": 1, "value": 0},
+                          "interval_ms": 10, "timeout_ms": 1000}},
+                {"name": "wait_progress",
+                 "poll": {"point_id": "progress",
+                          "until": {"op": "RANGE", "min": 100, "max": 200},
+                          "interval_ms": 10, "timeout_ms": 1000}},
+                {"name": "wait_done",
+                 "poll": {"point_id": "status",
+                          "until": {"op": "EQ", "value": 0},
+                          "interval_ms": 10, "timeout_ms": 1000}},
+                {"name": "fetch_length", "read": {"point_id": "result_length", "into": "length"}},
+                {"name": "fetch_data", "read": {"point_id": "result_data", "into": "data"}},
+            ],
+            "results": [
+                {"field": "data", "from": "data", "value_type": {"primitive": "BYTES"}},
+                {"field": "length", "from": "length", "value_type": {"primitive": "UINT32"}},
+            ],
+        }],
+    }],
+}
+
+
 # --------------------------------------------------------------------------- #
 # Invalid corpus — one document per failure case.
 #   schema_valid=False  -> rejected by the JSON Schema now (parse error, exit 2)
@@ -454,6 +556,64 @@ inv("MDE404", "error", 1, True, "String storage missing length/encoding",
 # Access (§28.5).
 inv("MDE501", "error", 1, True, "Command point missing write semantics",
     _base([_ok_point(access="COMMAND", value_type={"primitive": "UINT32"})]))
+
+
+# Commands (§11.7 / §28.9).
+def _cmd_base(commands, points=None):
+    d = _base(points)
+    d["devices"][0]["commands"] = commands
+    return d
+
+
+_read_cmd = {"command_id": "c",
+             "steps": [{"name": "s", "read": {"point_id": "p", "into": "v"}}],
+             "results": [{"field": "v", "from": "v", "value_type": {"primitive": "UINT32"}}]}
+inv("MDE502", "error", 1, True, "Duplicate command_id within a device profile",
+    _cmd_base([_read_cmd, dict(_read_cmd)]))
+inv("MDE503", "error", 1, True, "Command step reference does not resolve",
+    _cmd_base([{"command_id": "c",
+                "steps": [{"name": "s", "poll": {"point_id": "missing",
+                                                 "until": {"op": "EQ", "value": 1},
+                                                 "timeout_ms": 100}}],
+                "results": [{"field": "v", "from": "p"}]}]))
+inv("MDE504", "error", 1, True, "Required command param never written by a step",
+    _cmd_base([{"command_id": "c",
+                "params": [{"field": "x", "storage_type": "U16",
+                            "value_type": {"primitive": "UINT32"},
+                            "mapping": {"space": "HOLDING_REGISTER", "offset": 5, "length_words": 1},
+                            "required": True}],
+                "steps": [{"name": "s", "read": {"point_id": "p", "into": "v"}}],
+                "results": [{"field": "v", "from": "v"}]}]))
+inv("MDE505", "error", 1, True, "length_ref target does not decode to an integer",
+    _base([_ok_point(point_id="len", storage_type="IEEE754_F32",
+                     value_type={"primitive": "FLOAT32"},
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 2,
+                              "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN"}),
+           _ok_point(point_id="data", storage_type="BYTES_RAW",
+                     value_type={"primitive": "BYTES"}, unit=None,
+                     mapping={"space": "HOLDING_REGISTER", "offset": 2, "length_words": 4,
+                              "byte_order": "BIG_ENDIAN", "word_order": "WORD_BIG_ENDIAN",
+                              "length_ref": {"point_id": "len"}})]))
+inv("MDE506", "error", 1, True, "Cyclic length_ref between two points",
+    _base([_ok_point(point_id="a", value_type={"primitive": "UINT32"},
+                     mapping={"space": "HOLDING_REGISTER", "offset": 0, "length_words": 1,
+                              "length_ref": {"point_id": "b"}}),
+           _ok_point(point_id="b", value_type={"primitive": "UINT32"},
+                     mapping={"space": "HOLDING_REGISTER", "offset": 1, "length_words": 1,
+                              "length_ref": {"point_id": "a"}})]))
+inv("MDE507", "error", 1, True, "Poll condition structurally invalid (RANGE min > max)",
+    _cmd_base([{"command_id": "c",
+                "steps": [{"name": "s", "poll": {"point_id": "p",
+                                                 "until": {"op": "RANGE", "min": 5, "max": 1},
+                                                 "timeout_ms": 100}}],
+                "results": [{"field": "v", "from": "p"}]}]))
+inv("MDE508", "error", 1, True, "Write step targets a READ_ONLY point",
+    _cmd_base([{"command_id": "c",
+                "steps": [{"name": "s", "write": {"trigger": {"point_id": "p", "value": 1}}}],
+                "results": [{"field": "v", "from": "p"}]}]))
+inv("MDW501", "warning", 0, True, "Command declares no results",
+    _cmd_base([{"command_id": "c",
+                "steps": [{"name": "s", "read": {"point_id": "p", "into": "v"}}]}]))
 
 # Warnings (§30.2).
 inv("MDW003", "warning", 0, True, "Duplicate human-readable names",

@@ -715,6 +715,149 @@ sub-command id plus an argument, or HIWORD/LOWWORD operands). These are
 described as a write-side register-field struct (§13.1) on the command point,
 so each argument has its own bit range, type, and allowed values.
 
+### 11.7 Commands (Multi-Step Register Procedures) (v0.5)
+
+A command point (§11.2) describes a single register write. Some device
+procedures are not a single write: they are an ordered sequence of register
+operations that together accomplish one logical action — write some inputs,
+arm a trigger register, wait for the device to finish an internal operation,
+then read a result whose size may only be known at runtime. A `Command`
+describes such a procedure declaratively so a generic client can execute it
+without device-specific code.
+
+Commands are **device-scoped**: `DeviceProfile.commands` is a sibling of
+`blocks` and `variants`, and every reference inside a command (a step's
+`point_id`, a param name, a result's `from` binding) resolves within the
+owning device profile only — the same scoping as `scale_ref.point_id`,
+`selector_ref.point_id`, and `confirmation_point` (§28.7, `MDE407`).
+
+A command has three parts:
+
+-   **`params`** — typed caller inputs. Each `CommandParam` has a `field`
+    name, `storage_type`, `value_type`, and its own `Mapping` (the registers
+    the value is written to). A `required` param must be written by at least
+    one step (`MDE504`).
+-   **`steps`** — the ordered procedure. Execution is **strictly linear**:
+    steps run in declaration order, there is no branching, and step order is
+    wire order. Three step kinds:
+    -   `write` — either `{param: <field>}` (encode and write a caller
+        param via its mapping) or `{trigger: {point_id, value}}` (write a
+        fixed value to a point — the arming write).
+    -   `poll` — repeatedly read `point_id` (at `interval_ms`) until the
+        `until` condition holds, failing after `timeout_ms`. Conditions
+        compare the **raw pre-transform integer** value: `EQ`/`NE` against
+        `value`, `MASK` as `(raw & mask) == value`, `RANGE` as
+        `min <= raw <= max` (`MDE507` for structurally invalid conditions).
+    -   `read` — read `point_id` (honouring `length_ref`, below) and bind
+        the decoded value to the name `into`.
+-   **`results`** — the typed output record. Each `CommandResult.field` is
+    sourced `from` a read-step binding (or a point id, read fresh after the
+    steps if never bound). `value_type`/`enum_ref` give the decoded type.
+    A command with no results is suspicious but legal (`MDW501`).
+
+Executor error semantics: a missing required param, an unresolvable step
+reference, or a poll timeout abort the command at that step; no rollback is
+attempted (Modbus has no transactions — profiles should order steps so that
+partial execution is safe, which both worked examples below do naturally).
+
+#### 11.7.1 Dynamic read length (`length_ref`)
+
+`Mapping.length_ref` names a point (in the same profile) whose decoded value
+is the **effective word count** for this mapping's read, resolved at read
+time — the read-length analog of `scale_ref` (§10.4). When `length_words`
+is also set it acts as an upper bound (safety clamp): the effective count is
+`min(decoded(length_ref), length_words)`. The target must resolve in-profile
+(`MDE407`), must decode to an integer primitive (`MDE505`), and the
+`length_ref` graph must be acyclic (`MDE506`). `length_ref` is a point-level
+feature — usable by ordinary reads as well as command read steps.
+
+#### 11.7.2 Worked example — Bauer BSM OCMF snapshot (write-heavy, enum-gated poll)
+
+The Bauer BSM-WS36A signing meter produces an OCMF blob via: write operator
+metadata strings Meta1 (40280, 70 words), Meta2 (40350, 50 words), Meta3
+(40400, 50 words) → write `2` ("Update") to the snapshot-status register
+(41287 for a start snapshot) → poll that register until `0` ("Valid", other
+values are errors) → read the 496-word OCMF string (43292 area):
+
+``` yaml
+commands:
+  - command_id: start_transaction
+    params:
+      - field: meta1
+        storage_type: STRING_ASCII
+        value_type: { primitive: STRING }
+        mapping: { space: HOLDING_REGISTER, offset: 280, length_words: 70 }
+        required: true
+      # meta2 / meta3 analogous (offsets 350 / 400)
+    steps:
+      - name: write_meta1
+        write: { param: meta1 }
+      # write_meta2 / write_meta3 in this literal order
+      - name: arm
+        write: { trigger: { point_id: snapshot_status_start, value: 2 } }
+      - name: wait_valid
+        poll:
+          point_id: snapshot_status_start
+          until: { op: EQ, value: 0 }
+          interval_ms: 500
+          timeout_ms: 15000
+      - name: fetch
+        read: { point_id: ocmf_start, into: ocmf }
+    results:
+      - field: ocmf
+        from: ocmf
+        value_type: { primitive: STRING }
+```
+
+#### 11.7.3 Worked example — Iskra WM3M4 signature (dynamic-length read)
+
+The Iskra WM3M4's billing/signature flow ends by reading an **Output
+Message** whose length is only known from a separate **Output Message
+Length** register — the canonical `length_ref` case. The `output_message`
+point declares (offsets are `address − 40000` per that profile's
+convention):
+
+``` yaml
+- point_id: output_message
+  access: READ_ONLY
+  storage_type: BYTES_RAW
+  value_type: { primitive: BYTES }
+  mapping:
+    space: HOLDING_REGISTER
+    offset: 7612
+    length_words: 512                      # safety clamp (upper bound)
+    length_ref: { point_id: output_message_length }
+```
+
+and the `end_transaction` command triggers `'E'` into the Command Register
+(0x4500 in the high byte), polls Signature Status (47052) until `15`
+("signature OK"), then reads `output_message_length` and `output_message`:
+
+``` yaml
+- command_id: end_transaction
+  steps:
+    - name: end
+      write: { trigger: { point_id: command_register, value: 0x4500 } }
+    - name: wait_signed
+      poll:
+        point_id: signature_status
+        until: { op: EQ, value: 15 }
+        interval_ms: 1000
+        timeout_ms: 30000
+    - name: fetch_length
+      read: { point_id: output_message_length, into: length }
+    - name: fetch_message
+      read: { point_id: output_message, into: message }
+  results:
+    - field: message
+      from: message
+      value_type: { primitive: BYTES }
+```
+
+`command_ref` (e.g. `stdlib:ocmf-transaction`) is a forward-compatibility
+field binding a command to a standard signature; it is carried but not
+validated in v0.5.
+
 ## 12. Enums
 
 Enums are independent reusable type definitions.
@@ -2021,6 +2164,7 @@ message DeviceProfile {
 
   repeated RegisterBlock blocks = 10;
   repeated DeviceVariant variants = 20;
+  repeated Command commands = 30;          // v0.5 §11.7: multi-step procedures
 }
 
 enum Transport {
@@ -2105,6 +2249,7 @@ message Mapping {
   StorageType storage_type = 13;               // §14: sub-value signedness/width
   uint32 bit_offset = 14;                      // v0.5: bit window (§14.2), LSB = 0
   uint32 bit_length = 15;                      // v0.5: 0 = no bit window
+  PointRef length_ref = 16;                    // v0.5: dynamic read length (§11.7.1)
 }
 
 message ComposedMapping {
@@ -2264,6 +2409,82 @@ enum WriteBehavior {
   MASKED = 4;
   COMMAND_TRIGGER = 5;
 }
+
+// §11.7 Multi-step register procedures (v0.5).
+message Command {
+  string command_id = 1;
+  string command_ref = 2;         // forward-compat only; unvalidated until stdlib binding lands
+  string name = 3;
+  string description = 4;
+
+  repeated CommandParam params = 10;
+  repeated CommandStep steps = 20;
+  repeated CommandResult results = 30;
+}
+
+message CommandParam {
+  string field = 1;
+  StorageType storage_type = 2;
+  ValueType value_type = 3;
+  Mapping mapping = 4;
+  bool required = 5;              // must be written by >=1 step (MDE504)
+}
+
+message CommandStep {
+  string name = 1;
+  oneof step {
+    WriteStep write = 2;
+    PollStep poll = 3;
+    ReadStep read = 4;
+  }
+}
+
+message WriteStep {
+  oneof target {
+    string param = 1;             // CommandParam.field to encode and write
+    TriggerWrite trigger = 2;     // fixed arming write
+  }
+}
+
+message TriggerWrite {
+  string point_id = 1;
+  int64 value = 2;
+}
+
+message PollStep {
+  string point_id = 1;
+  Condition until = 2;
+  uint32 interval_ms = 3;
+  uint32 timeout_ms = 4;
+}
+
+message ReadStep {
+  string point_id = 1;
+  string into = 2;                // binding name for CommandResult.from
+}
+
+message Condition {
+  ConditionOp op = 1;
+  int64 value = 2;                // EQ / NE / MASK
+  int64 mask = 3;                 // MASK: (raw & mask) == value
+  int64 min = 4;                  // RANGE: min <= raw <= max
+  int64 max = 5;
+}
+
+enum ConditionOp {
+  CONDITION_OP_UNSPECIFIED = 0;
+  EQ = 1;
+  NE = 2;
+  MASK = 3;
+  RANGE = 4;
+}
+
+message CommandResult {
+  string field = 1;
+  string from = 2;                // ReadStep.into binding (or point_id)
+  ValueType value_type = 3;
+  EnumRef enum_ref = 4;
+}
 ```
 
 ## 28. Validation Rules
@@ -2326,8 +2547,9 @@ A compliant ModDef document must satisfy the following.
 ### 28.7 v0.4 Construct Validation
 
 -   `transform` must set at most one of `scale` and `scale_ref`.
--   A `scale_ref` / `selector_ref` / `available_if` / `count_ref` target must
-    resolve to a point in the same device profile (`MDE407`, reserved).
+-   A `scale_ref` / `selector_ref` / `available_if` / `count_ref` /
+    `length_ref` target must resolve to a point in the same device profile
+    (`MDE407`).
 -   A point whose `value_type.primitive` is `DATETIME` must define `datetime`.
 -   A point whose `value_type.kind` is `flags` must define at least one bit.
 -   `na_values` raw patterns must fit the decoded storage width.
@@ -2346,6 +2568,25 @@ A compliant ModDef document must satisfy the following.
     `bit_offset + bit_length <= length_words * 16` (`MDE303`).
 -   Composed mantissa and exponent must not overlap: disjoint words, or
     disjoint bit windows of the same words (`MDE408`).
+
+### 28.9 v0.5 Commands Construct Validation
+
+-   `command_id` must be unique within a device profile (`MDE502`).
+-   Every step/result reference — `WriteStep.param`, `PollStep.point_id`,
+    `ReadStep.point_id`, `TriggerWrite.point_id`, `CommandResult.from` —
+    must resolve to a param field, a step binding (`ReadStep.into`), or a
+    point in the same device profile, as appropriate for the reference
+    (`MDE503`).
+-   A `required` `CommandParam` must be written by at least one `WriteStep`
+    (`MDE504`).
+-   A `length_ref` target must decode to an integer primitive (`MDE505`).
+-   The `length_ref` graph must be acyclic, including self-reference
+    (`MDE506`).
+-   A `PollStep.until` condition must be structurally valid for its `op`:
+    op set, `RANGE` with `min <= max`, `MASK` with a non-zero mask
+    (`MDE507`).
+-   A `WriteStep` must not target a `READ_ONLY` point (`MDE508`).
+-   A command should declare at least one result (`MDW501`, warning).
 
 ## 29. Tooling Specification
 
@@ -2656,6 +2897,33 @@ real field and determines sub-value signedness/width.
 
 *(This document retains its v0.4 filename; v0.5 is an additive draft
 revision of it.)*
+
+### v0.5 — commands construct (2026-07-21)
+
+Driven by [moddef#2](https://github.com/ModDefOrg/moddef/issues/2): two
+blessed devices need multi-step register *procedures*, not points. The Bauer
+BSM's OCMF signing models were "intentionally not modeled as points" (write
+Meta1/2/3 → arm a snapshot-status register → poll until Valid → read a
+496-word signed blob), and the Iskra WM3M4's billing/signature flow ends by
+reading an Output Message whose length is only known from a separate Output
+Message Length register.
+
+**Added:**
+
+-   **Commands** (§11.7, `DeviceProfile.commands`): device-scoped
+    multi-step procedures with typed `params`, strictly linear `steps`
+    (write param / write trigger / poll-until-condition / read-and-bind),
+    and typed `results` assembled from read-step bindings. `command_ref`
+    is carried as an unvalidated forward-compat binding to a future
+    stdlib command signature (moddef#3).
+-   **Dynamic read length** (§11.7.1, `Mapping.length_ref`): the effective
+    word count of a read resolved from another point at read time, clamped
+    by `length_words` when both are set. A point-level feature (the
+    read-length analog of `scale_ref`), usable inside and outside commands.
+-   **Validation** (§28.9): `MDE502`–`MDE508` and `MDW501` for command
+    structure; `MDE407` (in-profile ref resolution) is now implemented,
+    generalized across `scale_ref`/`selector_ref`/`available_if`/
+    `count_ref`/`length_ref`.
 
 ### v0.4 (2026-06-04)
 

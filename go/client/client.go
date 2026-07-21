@@ -26,6 +26,12 @@ var (
 	ErrMeasurandNotSupported = errors.New("measurand not supported")
 	ErrAmbiguous             = errors.New("measurand query is ambiguous")
 	ErrUnsupportedMapping    = errors.New("facade does not support this mapping (discovery/composed without an explicit window)")
+	ErrNotWritable           = errors.New("point is not writable")
+	ErrWriteConstraint       = errors.New("write constraint violated")
+	ErrCommandNotFound       = errors.New("command not found")
+	ErrRequiredParamMissing  = errors.New("required command param missing")
+	ErrPollTimeout           = errors.New("poll step timed out")
+	ErrStepReferenceNotFound = errors.New("command step reference not found")
 )
 
 // Transport performs Modbus register/bit operations. Implementations wrap an
@@ -186,26 +192,74 @@ func (d *Device) readRegisters(ctx context.Context, p *moddefv1.Point) ([]uint16
 	if p.GetStorageType() == moddefv1.StorageType_COMPOSED && p.GetMapping().GetLengthWords() == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedMapping, p.GetPointId())
 	}
+	space, off, err := d.pointLocation(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	n, err := d.pointReadWords(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return d.readSpace(ctx, space, off, n)
+}
+
+// pointLocation resolves the address space and register offset of p,
+// including SunSpec discovery blocks.
+func (d *Device) pointLocation(ctx context.Context, p *moddefv1.Point) (moddefv1.AddressSpace, uint16, error) {
 	m := p.GetMapping()
 	if m == nil {
-		return nil, fmt.Errorf("point %s has no mapping", p.GetPointId())
+		return 0, 0, fmt.Errorf("point %s has no mapping", p.GetPointId())
 	}
 	blk := d.pointBlk[p.GetPointId()]
 	space := m.GetSpace()
 	if space == moddefv1.AddressSpace_ADDRESS_SPACE_UNSPECIFIED && blk != nil {
 		space = blk.GetSpace()
 	}
-	n := uint16(pointWords(p))
-
 	off := uint16(m.GetOffset())
 	if blk != nil && blk.GetDiscovery() != nil {
 		base, err := d.resolveModelBase(ctx, blk)
 		if err != nil {
-			return nil, err
+			return 0, 0, err
 		}
 		off = uint16(base + m.GetModelRelativeOffset())
 	}
-	return d.readSpace(ctx, space, off, n)
+	return space, off, nil
+}
+
+// pointReadWords is the effective register count for reading p: the static
+// pointWords, or — when the mapping sets length_ref (§11.7.1) — the decoded
+// value of the referenced point, clamped to length_words as an upper bound.
+func (d *Device) pointReadWords(ctx context.Context, p *moddefv1.Point) (uint16, error) {
+	m := p.GetMapping()
+	lr := m.GetLengthRef()
+	if lr == nil {
+		return uint16(pointWords(p)), nil
+	}
+	rp, ok := d.points[lr.GetPointId()]
+	if !ok {
+		return 0, fmt.Errorf("%w: length_ref %s", ErrPointNotFound, lr.GetPointId())
+	}
+	// MDE506 forbids chains/cycles; guard so a bad document cannot recurse.
+	if rp.GetMapping().GetLengthRef() != nil {
+		return 0, fmt.Errorf("%w: chained length_ref via %s", ErrUnsupportedMapping, rp.GetPointId())
+	}
+	regs, err := d.readRegisters(ctx, rp)
+	if err != nil {
+		return 0, err
+	}
+	v, err := codec.DecodePoint(rp, regs, nil)
+	if err != nil {
+		return 0, err
+	}
+	iv, ok := asInt(v)
+	if !ok || iv < 0 {
+		return 0, fmt.Errorf("length_ref %s did not decode to a non-negative integer (got %v)", rp.GetPointId(), v)
+	}
+	n := uint32(iv)
+	if maxWords := m.GetLengthWords(); maxWords > 0 && n > maxWords {
+		n = maxWords
+	}
+	return uint16(n), nil
 }
 
 func (d *Device) readSpace(ctx context.Context, space moddefv1.AddressSpace, off, n uint16) ([]uint16, error) {

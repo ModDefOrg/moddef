@@ -1,0 +1,46 @@
+
+example.commandsExample Command Device1.0.0¢˜
+
+cmd-deviceExampleCMD-12R­
+job
+Job Engine(dRQ
+controlControl'Job trigger register (write 1 to start)PXb¢
+‚R;
+statusStatusJob status (0 = done/ok)PXb¢RQ
+
+busy_flags
+Busy Flags&Bit 0 set while the job engine is busyPXb¢RT
+progressProgress-Completion progress, 100..200 = finished bandPXb¢RU
+result_lengthResult Length$Live word count of the result bufferPXb¢R…
+result_dataResult DataBResult buffer; effective read length from result_length (Â§11.7.1)PXb
+¢(0‚
+result_lengthòÅ
+run_jobRun Job"CWrite inputs, arm the trigger, wait for completion, read the resultR
+payload
+"(0R
+mode"(¢
+write_payload	
+payload¢
+
+write_mode
+mode¢
+arm
+control¢(
+wait_not_busy
+
+busy_flags
+ è¢)
+wait_progress
+progress d(È
+ è¢
+	wait_done
+status
+ è¢'
+fetch_length"
+result_lengthlength¢!
+
+fetch_data"
+result_datadataò
+datadata
+ò
+lengthlength

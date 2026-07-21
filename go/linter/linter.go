@@ -109,6 +109,7 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 
 		seenPoint := map[string]bool{}
 		seenName := map[string]bool{}
+		pointByID := map[string]*moddefv1.Point{}
 		type rng struct {
 			space    moddefv1.AddressSpace
 			lo, hi   uint32
@@ -125,6 +126,7 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 					add("MDE004", Error, ppath, fmt.Sprintf("duplicate point id %q in device", pt.GetPointId()))
 				}
 				seenPoint[pt.GetPointId()] = true
+				pointByID[pt.GetPointId()] = pt
 
 				if n := pt.GetName(); n != "" {
 					if seenName[n] {
@@ -267,6 +269,11 @@ func Lint(doc *moddefv1.ModDefDocument, ext *External) Result {
 				}
 			}
 		}
+
+		// §28.7 MDE407 + §28.9 length_ref rules and §11.7 command validation
+		// run after the point sweep so forward references resolve.
+		lintDeviceRefs(dev, dpath, pointByID, add)
+		lintCommands(dev, dpath, pointByID, enumIDs, structIDs, usedEnums, add)
 	}
 
 	// MDW402: locally-defined enum never referenced. Only meaningful for profile
@@ -371,6 +378,189 @@ func lintComposedMapping(m *moddefv1.Mapping, ppath string, add func(string, Sev
 				add("MDE408", Error, ppath,
 					"composed mantissa and exponent overlap: they must address disjoint words, or disjoint bit windows of the same words")
 			}
+		}
+	}
+}
+
+// lintDeviceRefs validates §28.7 in-profile point references (MDE407) for
+// scale_ref / selector_ref / available_if / count_ref / length_ref, plus the
+// §28.9 length_ref rules: integer target (MDE505) and acyclic graph (MDE506).
+func lintDeviceRefs(dev *moddefv1.DeviceProfile, dpath string, points map[string]*moddefv1.Point, add func(string, Severity, string, string)) {
+	lengthNext := map[string]string{} // point -> its length_ref target
+	lengthPath := map[string]string{}
+
+	for bi, blk := range dev.GetBlocks() {
+		for pi, pt := range blk.GetPoints() {
+			ppath := fmt.Sprintf("%s.blocks[%d].points[%d](%s)", dpath, bi, pi, pt.GetPointId())
+			check := func(kind, id string) {
+				if id != "" && points[id] == nil {
+					add("MDE407", Error, ppath, fmt.Sprintf("%s target %q does not resolve to a point in this device profile", kind, id))
+				}
+			}
+			check("scale_ref", pt.GetTransform().GetScaleRef().GetPointId())
+			check("selector_ref", pt.GetSelectorRef().GetPointId())
+			check("available_if", pt.GetAvailableIf().GetPointId())
+			check("count_ref", pt.GetValueType().GetArray().GetCountRef().GetPointId())
+			if lr := pt.GetMapping().GetLengthRef(); lr != nil {
+				check("length_ref", lr.GetPointId())
+				if tgt := points[lr.GetPointId()]; tgt != nil {
+					if !isIntegerPoint(tgt) {
+						add("MDE505", Error, ppath, fmt.Sprintf("length_ref target %q does not decode to an integer primitive", lr.GetPointId()))
+					}
+					lengthNext[pt.GetPointId()] = lr.GetPointId()
+					lengthPath[pt.GetPointId()] = ppath
+				}
+			}
+		}
+	}
+
+	// MDE506: the length_ref graph must be acyclic (each node has at most one
+	// successor, so following the chain from each start suffices).
+	for _, blk := range dev.GetBlocks() {
+		for _, pt := range blk.GetPoints() {
+			start := pt.GetPointId()
+			if lengthNext[start] == "" {
+				continue
+			}
+			seen := map[string]bool{start: true}
+			for cur := lengthNext[start]; cur != ""; cur = lengthNext[cur] {
+				if cur == start {
+					add("MDE506", Error, lengthPath[start], fmt.Sprintf("cyclic length_ref involving %q", start))
+					break
+				}
+				if seen[cur] {
+					break // cycle not through start; reported from its own start
+				}
+				seen[cur] = true
+			}
+		}
+	}
+}
+
+// isIntegerPoint reports whether a point decodes to an integer primitive
+// (MDE505). An explicit non-integer value_type disqualifies it; with no
+// value_type set, integer storage qualifies.
+func isIntegerPoint(pt *moddefv1.Point) bool {
+	if vt := pt.GetValueType(); vt.GetKind() != nil {
+		switch vt.GetPrimitive() {
+		case moddefv1.PrimitiveType_INT32, moddefv1.PrimitiveType_UINT32,
+			moddefv1.PrimitiveType_INT64, moddefv1.PrimitiveType_UINT64:
+			return true
+		}
+		return false
+	}
+	switch pt.GetStorageType() {
+	case moddefv1.StorageType_U16, moddefv1.StorageType_S16,
+		moddefv1.StorageType_U32, moddefv1.StorageType_S32,
+		moddefv1.StorageType_U64, moddefv1.StorageType_S64,
+		moddefv1.StorageType_U24, moddefv1.StorageType_U48, moddefv1.StorageType_S48:
+		return true
+	}
+	return false
+}
+
+// lintCommands validates §11.7 commands per §28.9: unique ids (MDE502),
+// resolvable step/result references (MDE503), required params written
+// (MDE504), structurally valid poll conditions (MDE507), no writes to
+// READ_ONLY points (MDE508), and at least one result (MDW501).
+func lintCommands(dev *moddefv1.DeviceProfile, dpath string, points map[string]*moddefv1.Point, enumIDs, structIDs map[string]bool, usedEnums map[string]bool, add func(string, Severity, string, string)) {
+	seenCmd := map[string]bool{}
+	for ci, cmd := range dev.GetCommands() {
+		cpath := fmt.Sprintf("%s.commands[%d](%s)", dpath, ci, cmd.GetCommandId())
+
+		if id := cmd.GetCommandId(); id != "" {
+			if seenCmd[id] {
+				add("MDE502", Error, cpath, fmt.Sprintf("duplicate command id %q in device", id))
+			}
+			seenCmd[id] = true
+		}
+
+		params := map[string]bool{}
+		for _, p := range cmd.GetParams() {
+			params[p.GetField()] = true
+			lintValueType(p.GetValueType(), enumIDs, structIDs, cpath+".params("+p.GetField()+")", add, usedEnums)
+		}
+
+		written := map[string]bool{}
+		bindings := map[string]bool{}
+		for si, st := range cmd.GetSteps() {
+			spath := fmt.Sprintf("%s.steps[%d](%s)", cpath, si, st.GetName())
+			switch {
+			case st.GetWrite() != nil:
+				w := st.GetWrite()
+				if p := w.GetParam(); p != "" {
+					if !params[p] {
+						add("MDE503", Error, spath, fmt.Sprintf("write step param %q does not resolve to a command param", p))
+					}
+					written[p] = true
+				} else if tr := w.GetTrigger(); tr != nil {
+					tgt := points[tr.GetPointId()]
+					if tgt == nil {
+						add("MDE503", Error, spath, fmt.Sprintf("trigger point %q does not resolve to a point in this device profile", tr.GetPointId()))
+					} else if tgt.GetAccess() == moddefv1.AccessMode_READ_ONLY {
+						add("MDE508", Error, spath, fmt.Sprintf("write step targets READ_ONLY point %q", tr.GetPointId()))
+					}
+				} else {
+					add("MDE503", Error, spath, "write step sets neither param nor trigger")
+				}
+			case st.GetPoll() != nil:
+				p := st.GetPoll()
+				if points[p.GetPointId()] == nil {
+					add("MDE503", Error, spath, fmt.Sprintf("poll point %q does not resolve to a point in this device profile", p.GetPointId()))
+				}
+				lintCondition(p.GetUntil(), spath, add)
+			case st.GetRead() != nil:
+				rd := st.GetRead()
+				if points[rd.GetPointId()] == nil {
+					add("MDE503", Error, spath, fmt.Sprintf("read point %q does not resolve to a point in this device profile", rd.GetPointId()))
+				}
+				if rd.GetInto() != "" {
+					bindings[rd.GetInto()] = true
+				}
+			default:
+				add("MDE503", Error, spath, "step sets none of write/poll/read")
+			}
+		}
+
+		for _, p := range cmd.GetParams() {
+			if p.GetRequired() && !written[p.GetField()] {
+				add("MDE504", Error, cpath, fmt.Sprintf("required param %q is never written by a step", p.GetField()))
+			}
+		}
+
+		for ri, res := range cmd.GetResults() {
+			rpath := fmt.Sprintf("%s.results[%d](%s)", cpath, ri, res.GetField())
+			if from := res.GetFrom(); from == "" || (!bindings[from] && points[from] == nil) {
+				add("MDE503", Error, rpath, fmt.Sprintf("result source %q does not resolve to a read-step binding or point", from))
+			}
+			lintValueType(res.GetValueType(), enumIDs, structIDs, rpath, add, usedEnums)
+			if ref := res.GetEnumRef(); ref != nil {
+				usedEnums[ref.GetTypeId()] = true
+				if !enumIDs[ref.GetTypeId()] {
+					add("MDE402", Error, rpath, fmt.Sprintf("enum reference %q does not resolve", ref.GetTypeId()))
+				}
+			}
+		}
+		if len(cmd.GetResults()) == 0 {
+			add("MDW501", Warning, cpath, "command declares no results")
+		}
+	}
+}
+
+// lintCondition validates a poll exit condition per its op (MDE507).
+func lintCondition(c *moddefv1.Condition, path string, add func(string, Severity, string, string)) {
+	if c == nil || c.GetOp() == moddefv1.ConditionOp_CONDITION_OP_UNSPECIFIED {
+		add("MDE507", Error, path, "poll step must set an until condition with an op")
+		return
+	}
+	switch c.GetOp() {
+	case moddefv1.ConditionOp_MASK:
+		if c.GetMask() == 0 {
+			add("MDE507", Error, path, "MASK condition must set a non-zero mask")
+		}
+	case moddefv1.ConditionOp_RANGE:
+		if c.GetMin() > c.GetMax() {
+			add("MDE507", Error, path, "RANGE condition has min > max")
 		}
 	}
 }

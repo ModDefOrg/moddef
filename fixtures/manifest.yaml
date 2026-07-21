@@ -28,6 +28,13 @@ golden:
     binary: golden/composed-meter/composed-meter.moddef
   roundtrip: lossless
   schema: valid
+- name: commands
+  files:
+    json: golden/commands/commands.moddef.json
+    yaml: golden/commands/commands.moddef.yaml
+    binary: golden/commands/commands.moddef
+  roundtrip: lossless
+  schema: valid
 invalid:
 - rule: PARSE_ENUM
   file: invalid/PARSE_ENUM/doc.moddef.json
@@ -185,6 +192,54 @@ invalid:
   exit_code: 1
   schema_valid: true
   description: Command point missing write semantics
+- rule: MDE502
+  file: invalid/MDE502/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Duplicate command_id within a device profile
+- rule: MDE503
+  file: invalid/MDE503/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Command step reference does not resolve
+- rule: MDE504
+  file: invalid/MDE504/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Required command param never written by a step
+- rule: MDE505
+  file: invalid/MDE505/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: length_ref target does not decode to an integer
+- rule: MDE506
+  file: invalid/MDE506/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Cyclic length_ref between two points
+- rule: MDE507
+  file: invalid/MDE507/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Poll condition structurally invalid (RANGE min > max)
+- rule: MDE508
+  file: invalid/MDE508/doc.moddef.json
+  severity: error
+  exit_code: 1
+  schema_valid: true
+  description: Write step targets a READ_ONLY point
+- rule: MDW501
+  file: invalid/MDW501/doc.moddef.json
+  severity: warning
+  exit_code: 0
+  schema_valid: true
+  description: Command declares no results
 - rule: MDW003
   file: invalid/MDW003/doc.moddef.json
   severity: warning

@@ -1,0 +1,60 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "b",
+          "length_words": 10,
+          "points": [
+            {
+              "access": "READ_ONLY",
+              "description": "d",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_words": 2,
+                "offset": 0,
+                "space": "HOLDING_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "name": "P",
+              "point_id": "len",
+              "storage_type": "IEEE754_F32",
+              "unit": "V",
+              "value_type": {
+                "primitive": "FLOAT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "d",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_ref": {
+                  "point_id": "len"
+                },
+                "length_words": 4,
+                "offset": 2,
+                "space": "HOLDING_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "name": "P",
+              "point_id": "data",
+              "storage_type": "BYTES_RAW",
+              "value_type": {
+                "primitive": "BYTES"
+              }
+            }
+          ],
+          "space": "HOLDING_REGISTER",
+          "start_offset": 0
+        }
+      ],
+      "device_id": "d",
+      "model": "M",
+      "vendor": "V"
+    }
+  ],
+  "doc_id": "x",
+  "name": "X",
+  "version": "1.0.0"
+}

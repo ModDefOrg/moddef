@@ -130,6 +130,120 @@
       },
       "type": "object"
     },
+    "Command": {
+      "additionalProperties": false,
+      "properties": {
+        "command_id": {
+          "type": "string"
+        },
+        "command_ref": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/CommandParam"
+          },
+          "type": "array"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/CommandResult"
+          },
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/CommandStep"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "CommandParam": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "storage_type": {
+          "$ref": "#/$defs/StorageType"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        }
+      },
+      "type": "object"
+    },
+    "CommandResult": {
+      "additionalProperties": false,
+      "properties": {
+        "enum_ref": {
+          "$ref": "#/$defs/EnumRef"
+        },
+        "field": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType"
+        }
+      },
+      "type": "object"
+    },
+    "CommandStep": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "write"
+              ]
+            },
+            {
+              "required": [
+                "poll"
+              ]
+            },
+            {
+              "required": [
+                "read"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "poll": {
+          "$ref": "#/$defs/PollStep"
+        },
+        "read": {
+          "$ref": "#/$defs/ReadStep"
+        },
+        "write": {
+          "$ref": "#/$defs/WriteStep"
+        }
+      },
+      "type": "object"
+    },
     "ComposedKind": {
       "enum": [
         "COMPOSED_KIND_UNSPECIFIED",
@@ -157,6 +271,49 @@
         }
       },
       "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "mask": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "max": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "min": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "op": {
+          "$ref": "#/$defs/ConditionOp"
+        },
+        "value": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ConditionOp": {
+      "enum": [
+        "CONDITION_OP_UNSPECIFIED",
+        "EQ",
+        "NE",
+        "MASK",
+        "RANGE"
+      ],
+      "type": "string"
     },
     "DateTimeEncoding": {
       "enum": [
@@ -186,6 +343,12 @@
         "blocks": {
           "items": {
             "$ref": "#/$defs/RegisterBlock"
+          },
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/Command"
           },
           "type": "array"
         },
@@ -405,6 +568,9 @@
         },
         "composed": {
           "$ref": "#/$defs/ComposedMapping"
+        },
+        "length_ref": {
+          "$ref": "#/$defs/PointRef"
         },
         "length_words": {
           "minimum": 0,
@@ -729,6 +895,26 @@
       },
       "type": "object"
     },
+    "PollStep": {
+      "additionalProperties": false,
+      "properties": {
+        "interval_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "point_id": {
+          "type": "string"
+        },
+        "timeout_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "until": {
+          "$ref": "#/$defs/Condition"
+        }
+      },
+      "type": "object"
+    },
     "PrimitiveType": {
       "enum": [
         "PRIMITIVE_TYPE_UNSPECIFIED",
@@ -761,6 +947,18 @@
             "integer",
             "string"
           ]
+        }
+      },
+      "type": "object"
+    },
+    "ReadStep": {
+      "additionalProperties": false,
+      "properties": {
+        "into": {
+          "type": "string"
+        },
+        "point_id": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -1010,6 +1208,21 @@
       ],
       "type": "string"
     },
+    "TriggerWrite": {
+      "additionalProperties": false,
+      "properties": {
+        "point_id": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "ValueType": {
       "additionalProperties": false,
       "allOf": [
@@ -1142,6 +1355,34 @@
         },
         "requires_enable_point": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "WriteStep": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "param"
+              ]
+            },
+            {
+              "required": [
+                "trigger"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "param": {
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/TriggerWrite"
         }
       },
       "type": "object"

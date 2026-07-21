@@ -175,8 +175,16 @@ Bands: `0xx` structural, `1xx` measurand & units, `2xx` imports,
 | MDE404 | String storage missing length or encoding | §15, §28.4 |
 | MDE405 | Scale/offset denominator is zero | §28.4, §30.1 |
 | MDE406 | Composed mapping `base` is zero | §14 |
+| MDE407 | `scale_ref`/`selector_ref`/`available_if`/`count_ref`/`length_ref` target must resolve to a point in the same device profile | §28.7 |
 | MDE408 | Composed sub-mapping invalid (no parent window, outside parent window, or mantissa/exponent overlap) | §14, §14.2, §28.8 |
 | MDE501 | Command point missing write semantics | §11.2, §28.5 |
+| MDE502 | Duplicate `command_id` within a device profile | §11.7, §28.9 |
+| MDE503 | Command step/result reference (`WriteStep.param`, `PollStep.point_id`, `ReadStep.point_id`, `TriggerWrite.point_id`, `CommandResult.from`) does not resolve | §11.7, §28.9 |
+| MDE504 | A `required` `CommandParam` has no `WriteStep` that writes it | §11.7, §28.9 |
+| MDE505 | `length_ref` target does not decode to an integer primitive | §11.7.1, §28.9 |
+| MDE506 | Cyclic `length_ref` (including self-reference) | §11.7.1, §28.9 |
+| MDE507 | `PollStep.until` condition structurally invalid (unset op, `RANGE` min>max, `MASK` mask==0) | §11.7, §28.9 |
+| MDE508 | `WriteStep` targets a `READ_ONLY` point | §11.7, §28.9 |
 
 ### Warnings
 
@@ -190,6 +198,7 @@ Bands: `0xx` structural, `1xx` measurand & units, `2xx` imports,
 | MDW205 | Unused import | §30.2 |
 | MDW402 | Unused enum definition | §12, §30.2 |
 | MDW301 | Suspicious 1-based address (likely should be 0-based) | §7.1, §30.2 |
+| MDW501 | Command declares no `results` | §11.7, §28.9 |
 
 ### Generator invariants (not lint rules)
 §28.5's "read-only points must not be generated with write methods" and its

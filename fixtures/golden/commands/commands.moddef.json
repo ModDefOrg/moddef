@@ -1,0 +1,247 @@
+{
+  "devices": [
+    {
+      "blocks": [
+        {
+          "block_id": "job",
+          "length_words": 100,
+          "name": "Job Engine",
+          "points": [
+            {
+              "access": "COMMAND",
+              "description": "Job trigger register (write 1 to start)",
+              "mapping": {
+                "length_words": 1,
+                "offset": 10,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "Control",
+              "point_id": "control",
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              },
+              "write": {
+                "behavior": "COMMAND_TRIGGER"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Job status (0 = done/ok)",
+              "mapping": {
+                "length_words": 1,
+                "offset": 11,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "Status",
+              "point_id": "status",
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Bit 0 set while the job engine is busy",
+              "mapping": {
+                "length_words": 1,
+                "offset": 12,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "Busy Flags",
+              "point_id": "busy_flags",
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Completion progress, 100..200 = finished band",
+              "mapping": {
+                "length_words": 1,
+                "offset": 13,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "Progress",
+              "point_id": "progress",
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Live word count of the result buffer",
+              "mapping": {
+                "length_words": 1,
+                "offset": 20,
+                "space": "HOLDING_REGISTER"
+              },
+              "name": "Result Length",
+              "point_id": "result_length",
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            },
+            {
+              "access": "READ_ONLY",
+              "description": "Result buffer; effective read length from result_length (§11.7.1)",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_ref": {
+                  "point_id": "result_length"
+                },
+                "length_words": 8,
+                "offset": 21,
+                "space": "HOLDING_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "name": "Result Data",
+              "point_id": "result_data",
+              "storage_type": "BYTES_RAW",
+              "value_type": {
+                "primitive": "BYTES"
+              }
+            }
+          ],
+          "space": "HOLDING_REGISTER"
+        }
+      ],
+      "commands": [
+        {
+          "command_id": "run_job",
+          "description": "Write inputs, arm the trigger, wait for completion, read the result",
+          "name": "Run Job",
+          "params": [
+            {
+              "field": "payload",
+              "mapping": {
+                "byte_order": "BIG_ENDIAN",
+                "length_words": 4,
+                "space": "HOLDING_REGISTER",
+                "word_order": "WORD_BIG_ENDIAN"
+              },
+              "storage_type": "BYTES_RAW",
+              "value_type": {
+                "primitive": "BYTES"
+              }
+            },
+            {
+              "field": "mode",
+              "mapping": {
+                "length_words": 1,
+                "offset": 5,
+                "space": "HOLDING_REGISTER"
+              },
+              "required": true,
+              "storage_type": "U16",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            }
+          ],
+          "results": [
+            {
+              "field": "data",
+              "from": "data",
+              "value_type": {
+                "primitive": "BYTES"
+              }
+            },
+            {
+              "field": "length",
+              "from": "length",
+              "value_type": {
+                "primitive": "UINT32"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "name": "write_payload",
+              "write": {
+                "param": "payload"
+              }
+            },
+            {
+              "name": "write_mode",
+              "write": {
+                "param": "mode"
+              }
+            },
+            {
+              "name": "arm",
+              "write": {
+                "trigger": {
+                  "point_id": "control",
+                  "value": 1
+                }
+              }
+            },
+            {
+              "name": "wait_not_busy",
+              "poll": {
+                "interval_ms": 10,
+                "point_id": "busy_flags",
+                "timeout_ms": 1000,
+                "until": {
+                  "mask": 1,
+                  "op": "MASK"
+                }
+              }
+            },
+            {
+              "name": "wait_progress",
+              "poll": {
+                "interval_ms": 10,
+                "point_id": "progress",
+                "timeout_ms": 1000,
+                "until": {
+                  "max": 200,
+                  "min": 100,
+                  "op": "RANGE"
+                }
+              }
+            },
+            {
+              "name": "wait_done",
+              "poll": {
+                "interval_ms": 10,
+                "point_id": "status",
+                "timeout_ms": 1000,
+                "until": {
+                  "op": "EQ"
+                }
+              }
+            },
+            {
+              "name": "fetch_length",
+              "read": {
+                "into": "length",
+                "point_id": "result_length"
+              }
+            },
+            {
+              "name": "fetch_data",
+              "read": {
+                "into": "data",
+                "point_id": "result_data"
+              }
+            }
+          ]
+        }
+      ],
+      "device_id": "cmd-device",
+      "model": "CMD-1",
+      "supported_transports": [
+        "MODBUS_TCP"
+      ],
+      "vendor": "Example"
+    }
+  ],
+  "doc_id": "example.commands",
+  "name": "Example Command Device",
+  "version": "1.0.0"
+}
