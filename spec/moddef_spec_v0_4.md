@@ -7,6 +7,13 @@ Canonical schema: Protobuf\
 Primary domain: Modbus register map and semantic device model
 description
 
+> **v0.5 — commands (2026-07-21)** adds multi-step register procedures
+> (§11.7): device-scoped `commands` with typed params, strictly linear
+> write/poll/read steps, and typed results — plus dynamic read length
+> (`length_ref`, §11.7.1) for reads whose size is only known at runtime
+> (Bauer BSM OCMF snapshots, Iskra WM3M4 signed billing messages). Driven
+> by [moddef#2](https://github.com/ModDefOrg/moddef/issues/2).
+>
 > **v0.5 (2026-07-18)** adds embedded (same-word) mantissa/exponent composed
 > values (§14.2) — a decade exponent packed into the high bits of the same
 > register word as the mantissa (Iskra T5/T6, Eaton PXM "GENERAL FORMAT") —
