@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command moddef is the ModDef CLI. Implemented subcommands (spec §29.1):
-// convert, lint, inspect, build. (fmt, pack, gen land in later phases.)
+// convert, lint, inspect, build, fmt, gen, pack, lock, plus the interactive
+// tui live dashboard.
 //
 // Exit codes (spec §29.2): 0 success, 1 validation error, 2 parse error,
 // 5 internal error.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ModDefOrg/moddef/go/core"
 	"github.com/ModDefOrg/moddef/go/gen/goclient"
 	"github.com/ModDefOrg/moddef/go/gen/pyclient"
+	"github.com/ModDefOrg/moddef/go/internal/tui"
 	"github.com/ModDefOrg/moddef/go/linter"
 	"github.com/ModDefOrg/moddef/go/pkg"
+	"github.com/ModDefOrg/moddef/go/registry"
 	"github.com/ModDefOrg/moddef/go/resolve"
+	"github.com/ModDefOrg/moddef/go/transport/modbus"
 )
 
 // packageRoots returns the directories searched for package-URI imports. It is
@@ -60,6 +66,9 @@ usage:
   moddef pack <dir> [--out <zip>]
                                 build a reusable package from a manifest
   moddef lock <file>            write moddef.lock pinning resolved imports
+  moddef tui [flags] [file]     live dashboard over Modbus RTU/TCP: watch
+                                values, write points, run commands
+                                (moddef tui -h for flags)
 `
 
 func main() {
@@ -84,6 +93,8 @@ func main() {
 		os.Exit(cmdPack(os.Args[2:]))
 	case "lock":
 		os.Exit(cmdLock(os.Args[2:]))
+	case "tui":
+		os.Exit(cmdTUI(os.Args[2:]))
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		os.Exit(0)
@@ -322,5 +333,120 @@ func cmdBuild(args []string) int {
 		return 5
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s (%d bytes)\n", out, len(bin))
+	return 0
+}
+
+func cmdTUI(args []string) int {
+	fs := flag.NewFlagSet("tui", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprint(os.Stderr, `usage: moddef tui [flags] [file]
+
+Interactive live dashboard. Pick a profile (a .moddef file, or from a registry
+with --registry), connect over Modbus RTU or TCP, then watch decoded values,
+write points and run commands. Writes and commands ask for confirmation.
+
+With a file and --rtu or --tcp it connects straight away.
+
+flags:
+`)
+		fs.PrintDefaults()
+	}
+	reg := fs.String("registry", os.Getenv("MODDEF_REGISTRY"), "device registry directory or registry.yaml (default $MODDEF_REGISTRY)")
+	device := fs.String("device", "", "device_id to use when the document has several")
+	rtu := fs.String("rtu", "", "serial port for Modbus RTU, e.g. /dev/ttyUSB0")
+	tcp := fs.String("tcp", "", "host[:port] for Modbus TCP (port defaults to 502)")
+	baud := fs.Uint("baud", 9600, "RTU baud rate")
+	parity := fs.String("parity", "none", "RTU parity: none|even|odd")
+	stop := fs.Uint("stopbits", 1, "RTU stop bits: 1|2")
+	unit := fs.Uint("unit", 0, "Modbus unit id (default: profile default_unit_id, else 1)")
+	timeout := fs.Duration("timeout", time.Second, "per-request timeout")
+	interval := fs.Duration("interval", time.Second, "poll interval (min 250ms)")
+	// Accept flags before and after the file argument.
+	var files []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			return 2
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		files = append(files, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	if len(files) > 1 {
+		fs.Usage()
+		return 2
+	}
+	if *rtu != "" && *tcp != "" {
+		fmt.Fprintln(os.Stderr, "tui: use either --rtu or --tcp, not both")
+		return 2
+	}
+	if *unit > 247 {
+		fmt.Fprintln(os.Stderr, "tui: --unit must be 0-247")
+		return 2
+	}
+
+	opts := tui.Options{
+		DeviceID: *device,
+		Interval: *interval,
+		Conn: modbus.Config{
+			Port: *rtu, Addr: *tcp, Baud: *baud, Parity: *parity, StopBits: *stop,
+			UnitID: uint8(*unit), Timeout: *timeout,
+		},
+	}
+	switch {
+	case *rtu != "":
+		opts.Conn.Mode = modbus.RTU
+	case *tcp != "":
+		opts.Conn.Mode = modbus.TCP
+	}
+
+	if len(files) == 1 {
+		path := files[0]
+		doc, _, err := core.Load(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
+			return 2
+		}
+		if len(doc.GetDevices()) == 0 {
+			fmt.Fprintf(os.Stderr, "tui: %s has no device profiles\n", path)
+			return 1
+		}
+		if *device != "" {
+			found := false
+			for _, d := range doc.GetDevices() {
+				found = found || d.GetDeviceId() == *device
+			}
+			if !found {
+				fmt.Fprintf(os.Stderr, "tui: device %q not in %s\n", *device, path)
+				return 1
+			}
+		}
+		opts.Doc, opts.DocLabel = doc, filepath.Base(path)
+		opts.AutoStart = opts.Conn.Mode != ""
+	} else {
+		if *reg == "" {
+			fmt.Fprintln(os.Stderr, "tui: pass a .moddef file, or --registry <dir> (or set MODDEF_REGISTRY)")
+			return 2
+		}
+		entries, err := registry.Load(*reg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "tui: registry: %v\n", err)
+			return 2
+		}
+		if len(entries) == 0 {
+			fmt.Fprintf(os.Stderr, "tui: registry %s lists no devices\n", *reg)
+			return 1
+		}
+		opts.Registry = entries
+	}
+
+	if err := tui.Run(opts); err != nil {
+		fmt.Fprintf(os.Stderr, "tui: %v\n", err)
+		return 5
+	}
 	return 0
 }

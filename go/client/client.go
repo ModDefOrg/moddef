@@ -94,6 +94,24 @@ func New(doc *moddefv1.ModDefDocument, deviceID string, t Transport) (*Device, e
 	return dev, nil
 }
 
+// PointInfo is a point together with the register block that declares it.
+type PointInfo struct {
+	Point *moddefv1.Point
+	Block *moddefv1.RegisterBlock
+}
+
+// Points lists every point of the bound profile in declaration order.
+func (d *Device) Points() []PointInfo {
+	out := make([]PointInfo, 0, len(d.order))
+	for _, p := range d.order {
+		out = append(out, PointInfo{Point: p, Block: d.pointBlk[p.GetPointId()]})
+	}
+	return out
+}
+
+// Profile returns the bound device profile (metadata, blocks, commands).
+func (d *Device) Profile() *moddefv1.DeviceProfile { return d.profile }
+
 // ReadPoint reads and decodes a single point by id.
 func (d *Device) ReadPoint(ctx context.Context, pointID string) (any, error) {
 	p, ok := d.points[pointID]

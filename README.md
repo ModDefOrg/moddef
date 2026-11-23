@@ -18,8 +18,9 @@ and the conformance fixtures that keep the language runtimes in agreement.
   Schema, generated stubs) derives from it.
 - **`go/`**: the reference implementation. Document loading and conversion
   (`core`), the codec (`codec`), a device client over a pluggable transport
-  (`client`), the validator (`linter`), packaging and lockfiles (`pkg`), and
-  the `moddef` CLI (`cmd/moddef`).
+  (`client`), a Modbus RTU/TCP transport for it (`transport/modbus`), the
+  validator (`linter`), packaging and lockfiles (`pkg`), the device registry
+  index reader (`registry`), and the `moddef` CLI (`cmd/moddef`).
 - **`stdlib/`**: reusable packages that documents import by URI. The measurand
   catalog, OCPP aliases, a starter SunSpec mapping, and a set of common enums.
 - **`fixtures/`**: golden documents (valid, with the three encodings) and
@@ -46,6 +47,27 @@ moddef gen --lang go --package inverter --input growatt-sph.moddef.yaml
 `convert`, `build`, `fmt`, `gen`, `pack`, and `lock` round out the tool; run
 `moddef` with no arguments for the full list.
 
+### Live dashboard in the terminal
+
+`moddef tui` is the terminal counterpart of the
+[live dashboard](https://moddef.org/tools/live-dashboard/). Pick a profile,
+connect over Modbus RTU or TCP, and watch every readable point decode live,
+grouped by register block, with a sparkline and its measurand. The Controls tab
+writes points (enum and `allowed_values` inputs are pick lists, write
+constraints are checked) and the Commands tab runs §11.7 commands with a form
+for their params. Writes and commands always ask for confirmation.
+
+```bash
+moddef tui --registry ../devices                       # pick from a registry checkout
+moddef tui sdm630.moddef.yaml --rtu /dev/ttyUSB0 --baud 9600 --unit 1
+moddef tui fronius-gen24.moddef.yaml --tcp 192.168.1.50   # port defaults to 502
+```
+
+Without `--rtu`/`--tcp` the connection form opens, prefilled from the
+profile's `supported_transports` and `default_unit_id` and the serial ports it
+finds. `MODDEF_REGISTRY` can stand in for `--registry`; `moddef tui -h` lists
+the rest of the flags (parity, stop bits, timeout, poll interval).
+
 ## Using the Go library
 
 ```go
@@ -63,9 +85,10 @@ v, err := dev.ReadPoint(ctx, "pv1_voltage") // applies offset and scaling from t
 fmt.Println(v)                              // 230.5
 ```
 
-`client.Transport` is an interface you implement over your Modbus stack. The
-runtime reads the raw register, applies the point's transform, and returns the
-engineering value, so the offset and the scale factor stay in the document
+`client.Transport` is an interface over your Modbus stack, and
+`transport/modbus` implements it for RTU and TCP (`modbus.Open(modbus.Config{...})`).
+The runtime reads the raw register, applies the point's transform, and returns
+the engineering value, so the offset and the scale factor stay in the document
 rather than in your code.
 
 ## Building and testing

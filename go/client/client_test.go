@@ -185,3 +185,30 @@ func TestSunSpecDiscoveryFacade(t *testing.T) {
 		t.Errorf("voltage = %v err=%v, want 230", v, err)
 	}
 }
+
+func TestPointsAndProfile(t *testing.T) {
+	doc, _, err := core.Load(filepath.Join(goldenDir(t), "energy-meter", "energy-meter.moddef.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := New(doc, "", newMock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.Profile().GetDeviceId() != "example-meter" {
+		t.Fatalf("Profile().DeviceId = %q", dev.Profile().GetDeviceId())
+	}
+	pts := dev.Points()
+	want := []string{"voltage_l1_n", "frequency", "energy_import", "status"}
+	if len(pts) != len(want) {
+		t.Fatalf("Points() returned %d points, want %d", len(pts), len(want))
+	}
+	for i, pi := range pts {
+		if pi.Point.GetPointId() != want[i] {
+			t.Errorf("Points()[%d] = %s, want %s", i, pi.Point.GetPointId(), want[i])
+		}
+		if pi.Block.GetBlockId() != "electrical" {
+			t.Errorf("Points()[%d].Block = %s, want electrical", i, pi.Block.GetBlockId())
+		}
+	}
+}
