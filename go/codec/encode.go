@@ -53,8 +53,19 @@ func EncodePoint(p *moddefv1.Point, v any, ctx *Context) ([]uint16, error) {
 	var raw uint64
 	switch p.GetValueType().GetPrimitive() {
 	case moddefv1.PrimitiveType_BOOL:
-		if b, _ := v.(bool); b {
-			raw = 1
+		// Accept integers too: a BOOL point with allowed_values [0, 1] hands
+		// the writer int64 choices, and silently encoding those as false
+		// turned every "1" into a write of 0.
+		if b, ok := v.(bool); ok {
+			if b {
+				raw = 1
+			}
+		} else if iv, err := toInt(v); err == nil {
+			if iv != 0 {
+				raw = 1
+			}
+		} else {
+			return nil, fmt.Errorf("encode: BOOL expects bool or integer, got %T", v)
 		}
 	case moddefv1.PrimitiveType_DATETIME:
 		raw = encodeDateTime(v, p.GetDatetime())
