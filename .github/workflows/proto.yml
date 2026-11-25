@@ -40,6 +40,14 @@ jobs:
       - name: Generate Go stubs (go/genpb)
         run: buf generate
 
+      - name: Fail if committed Go stubs drift
+        run: |
+          if [ -n "$(git status --porcelain -- go/genpb)" ]; then
+            git status --short -- go/genpb
+            echo "::error::go/genpb is stale — run 'make generate' and commit go/genpb"
+            exit 1
+          fi
+
       - name: Go build + conformance tests
         run: cd go && go build ./... && go test ./...
 

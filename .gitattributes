@@ -1,0 +1,2 @@
+# Committed protoc-gen-go output (see buf.gen.yaml); collapse it in GitHub diffs.
+go/genpb/** linguist-generated=true

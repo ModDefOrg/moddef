@@ -1,4 +1,4 @@
-.PHONY: lint build generate schema fixtures test check
+.PHONY: lint build generate genpb-check schema fixtures test check
 
 # Lint + compile the proto schema.
 lint:
@@ -8,6 +8,15 @@ lint:
 # Generate language stubs (Go into go/genpb, others into gen/).
 generate:
 	buf generate
+
+# Regenerate and fail if the committed Go stubs (go/genpb) are stale. They are
+# checked in so the Go module is go-gettable; porcelain also catches new files.
+genpb-check: generate
+	@if [ -n "$$(git status --porcelain -- go/genpb)" ]; then \
+		git status --short -- go/genpb; \
+		echo "go/genpb is stale: run 'make generate' and commit go/genpb"; \
+		exit 1; \
+	fi
 
 # Derive the JSON Schema from the proto descriptor set (custom generator).
 schema:

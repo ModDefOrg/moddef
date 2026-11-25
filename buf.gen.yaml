@@ -1,11 +1,15 @@
 version: v2
-# Generated stubs are build artifacts (gitignored); CI regenerates and publishes
-# them so all languages derive from this one schema. Uses buf remote plugins
-# (no local protoc plugin installs required; needs network).
+# Go stubs (go/genpb) are committed: Go modules are fetched straight from git,
+# so the module is only go-gettable if they are in the tree. CI regenerates them
+# and fails on drift (make genpb-check). The other languages' stubs (gen/) are
+# build artifacts that the SDK repos vendor. Uses buf remote plugins (no local
+# protoc plugin installs required; needs network).
 clean: true
 plugins:
-  # Go — into the Go module (go/genpb) so it is importable by the codec/CLI
-  - remote: buf.build/protocolbuffers/go
+  # Go — into the Go module (go/genpb) so it is importable by the codec/CLI.
+  # Pinned: the output is committed and drift-checked, and the generator must
+  # not be newer than the google.golang.org/protobuf runtime in go/go.mod.
+  - remote: buf.build/protocolbuffers/go:v1.36.12
     out: go/genpb
     opt: paths=source_relative
 

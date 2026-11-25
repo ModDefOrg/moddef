@@ -70,6 +70,10 @@ the rest of the flags (parity, stop bits, timeout, poll interval).
 
 ## Using the Go library
 
+```bash
+go get github.com/ModDefOrg/moddef/go@latest
+```
+
 ```go
 doc, _, err := core.Load("growatt-sph.moddef.yaml")
 if err != nil {
@@ -94,14 +98,17 @@ rather than in your code.
 ## Building and testing
 
 The build uses [`buf`](https://buf.build) to generate code from the schema.
-Generated output (`go/genpb`, `gen/`) is not checked in.
+The Go stubs (`go/genpb`) are checked in so the Go module can be fetched with
+`go get`; after changing the proto, run `make generate` and commit them. The
+other languages' stubs (`gen/`) are not checked in.
 
 ```bash
-make generate   # buf generate: Go, Python, TypeScript, C++ stubs
-make test       # Go build and the conformance suite
-make schema     # regenerate schema/moddef.schema.json from the proto
-make fixtures   # rebuild the conformance fixtures
-make check      # lint, format check, schema and fixture drift
+make generate     # buf generate: Go, Python, TypeScript, C++, Rust stubs
+make genpb-check  # regenerate and fail if the committed go/genpb is stale
+make test         # Go build and the conformance suite
+make schema       # regenerate schema/moddef.schema.json from the proto
+make fixtures     # rebuild the conformance fixtures
+make check        # lint, format check, schema and fixture drift
 ```
 
 ## The wider ecosystem

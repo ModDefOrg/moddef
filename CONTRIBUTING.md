@@ -46,3 +46,6 @@ an SPDX header; please keep it on new files.
 - Run `make check` (lint, format check, schema and fixture drift).
 - Keep the spec, proto, and fixtures in sync when you change the format;
   `make generate` and `make fixtures` regenerate the derived artifacts.
+- After a proto change, commit the regenerated Go stubs in `go/genpb`: they are
+  checked in so the Go module is go-gettable, and CI fails if they are stale
+  (`make genpb-check` runs the same check locally).
